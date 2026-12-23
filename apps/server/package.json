@@ -16,13 +16,16 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/websocket": "^11.3.8",
     "fastify": "^5.12.10"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
     "@types/node": "^24.19.5",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
   }
 }
