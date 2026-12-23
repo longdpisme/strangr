@@ -1,0 +1,49 @@
+# strangr
+
+Chat ẩn danh 1-1, ghép ngẫu nhiên với người lạ. Hiện chỉ có server/API; web, iOS, Android thêm sau trong cùng repo. Phạm vi: `docs/brief.md`.
+
+## Nguồn sự thật
+
+- Hiện trạng: code và `docs/spec-*.md` (sửa thẳng khi yêu cầu đổi).
+- Lý do: `docs/decision-NNNN-*.md` và `git log`.
+- Bỏ qua decision có `status: superseded`. Không viết lại decision cũ, tạo file mới thay thế.
+- Việc cần làm nằm ở issue và checklist trong PR, không nằm trong `docs/`.
+
+## Quy trình
+
+1. Đọc issue, spec và decision liên quan trước khi làm.
+2. Tính năng mới: viết spec từ `docs/template-spec.md`, mở PR chờ duyệt, rồi mới code.
+3. Việc nhỏ: bỏ qua spec, chỉ cần `Why` trong PR.
+4. Mọi thay đổi đi qua branch và PR. Không push `main`, không tự merge.
+5. Chạy lint, type check và test trước khi push.
+6. Review làm đổi hướng: sửa docs trước, code sau.
+7. Trước khi merge: cập nhật mô tả PR theo bản cuối.
+
+## Mô tả PR
+
+PR được squash merge, nên tiêu đề và mô tả trở thành commit trên `main`.
+
+- Tiêu đề: `feat(server): ...`, `fix(server): ...`, `docs: ...`
+- Mô tả: theo mẫu `Why` / `Rejected` / `Decision` / `Closes`. Bỏ dòng không dùng.
+
+## Lệnh
+
+Chạy trong `apps/server`, cần Node 24 (`.nvmrc`):
+
+```sh
+npm ci              # cài đặt
+npm run dev         # chạy, tự khởi động lại khi sửa code
+npm run lint        # kiểm tra; npm run format để tự sửa
+npm run typecheck
+npm test
+npm run build       # biên dịch ra dist/
+```
+
+## Quy ước
+
+- Docs viết tiếng Việt; code, tên biến và comment viết tiếng Anh.
+- Không ghi nội dung tin nhắn vào log.
+
+## Khi chưa rõ
+
+Hỏi, không tự đoán yêu cầu. Không sửa test chỉ để cho qua.
