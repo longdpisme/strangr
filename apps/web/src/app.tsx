@@ -11,10 +11,14 @@ export function App({ chat }: { chat: Chat }) {
   return (
     <main className="mx-auto flex h-(--visible-height,100dvh) max-w-xl flex-col sm:border-x">
       {state.phase === "start" && (
-        <StartScreen replaced={state.replaced} onFind={() => chat.find()} />
+        <StartScreen notice={state.notice} onFind={() => chat.find()} />
       )}
       {state.phase === "waiting" && (
-        <WaitingScreen online={state.online} onCancel={() => chat.leave()} />
+        <WaitingScreen
+          online={state.online}
+          limited={state.limited}
+          onCancel={() => chat.leave()}
+        />
       )}
       {(state.phase === "chatting" || state.phase === "ended") && (
         <ChatScreen chat={chat} state={state} />

@@ -2,12 +2,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MemoryMatchmaker } from "../src/matchmaker.ts";
 
 const events = { matched: vi.fn(), ended: vi.fn() };
+const isBlocked = vi.fn((_a: string, _b: string) => false);
 let matchmaker: MemoryMatchmaker;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
-  matchmaker = new MemoryMatchmaker(events);
+  matchmaker = new MemoryMatchmaker(events, isBlocked);
 });
 
 afterEach(() => {
@@ -15,15 +16,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("pairs two waiting users and tells both the same room", () => {
+test("pairs two waiting users in one room", () => {
   matchmaker.find("a");
   expect(matchmaker.state("a")).toBe("waiting");
   matchmaker.find("b");
 
   expect(matchmaker.partner("a")).toBe("b");
   expect(matchmaker.partner("b")).toBe("a");
-  const [first, second] = events.matched.mock.calls;
-  expect(first?.[1]).toBe(second?.[1]);
+  expect(matchmaker.roomId("a")).toBe(matchmaker.roomId("b"));
+  expect(events.matched).toHaveBeenCalledOnce();
 });
 
 test("never pairs a user with themselves or with more than one person", () => {
@@ -52,8 +53,8 @@ test("leaving a room tells only the partner", () => {
   matchmaker.leave("a", "disconnected");
 
   expect(events.ended).toHaveBeenCalledExactlyOnceWith(
-    "b",
     expect.any(String),
+    "b",
     "disconnected",
   );
   expect(matchmaker.state("a")).toBe("idle");
@@ -87,4 +88,18 @@ test("the cooldown does not stop either person from meeting others", () => {
   vi.advanceTimersByTime(30_000);
   expect(matchmaker.partner("a")).toBe("c");
   expect(matchmaker.state("b")).toBe("waiting");
+});
+
+test("never pairs people who blocked each other, even after the cooldown", () => {
+  matchmaker.find("a");
+  matchmaker.find("b");
+  matchmaker.leave("a", "left");
+  isBlocked.mockReturnValue(true);
+  matchmaker.find("a");
+  matchmaker.find("b");
+
+  vi.advanceTimersByTime(60_000);
+  expect(matchmaker.state("a")).toBe("waiting");
+  expect(matchmaker.state("b")).toBe("waiting");
+  isBlocked.mockReturnValue(false);
 });

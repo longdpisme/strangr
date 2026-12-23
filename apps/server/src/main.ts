@@ -1,10 +1,12 @@
 import { buildApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
+import { LibsqlSafetyStore } from "./safety-store.ts";
 
-const { host, port, ...options } = loadConfig(process.env);
+const config = loadConfig(process.env);
 
 const app = await buildApp({
-  ...options,
+  ...config,
+  store: new LibsqlSafetyStore(config.databaseUrl, config.databaseAuthToken),
   logger: {
     serializers: {
       // The default serializer also logs the client's IP address.
@@ -18,7 +20,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 }
 
 try {
-  await app.listen({ host, port });
+  await app.listen({ host: config.host, port: config.port });
 } catch (error) {
   app.log.error(error);
   process.exit(1);

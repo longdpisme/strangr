@@ -7,6 +7,9 @@ export interface Config {
   port: number;
   sessionSecret: string;
   allowedOrigins: string[];
+  databaseUrl: string;
+  databaseAuthToken: string | undefined;
+  clientIpHeader: string | undefined;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -18,6 +21,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       .split(",")
       .map((origin) => origin.trim())
       .filter(Boolean),
+    databaseUrl: loadDatabaseUrl(env),
+    databaseAuthToken: env.DATABASE_AUTH_TOKEN || undefined,
+    clientIpHeader: env.CLIENT_IP_HEADER || undefined,
   };
 }
 
@@ -31,4 +37,12 @@ function loadSessionSecret(env: NodeJS.ProcessEnv): string {
   }
   // Fine for local development: sessions just reset on every restart.
   return randomBytes(32).toString("base64url");
+}
+
+export function loadDatabaseUrl(env: NodeJS.ProcessEnv): string {
+  if (env.DATABASE_URL) return env.DATABASE_URL;
+  if (env.NODE_ENV === "production") {
+    throw new Error("DATABASE_URL is required in production");
+  }
+  return "file:strangr.sqlite";
 }

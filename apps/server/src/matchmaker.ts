@@ -4,8 +4,9 @@ import type { EndReason } from "./protocol.ts";
 const REMATCH_COOLDOWN_MS = 30_000;
 
 export interface MatchmakerEvents {
-  matched(userId: string, roomId: string): void;
-  ended(userId: string, roomId: string, reason: EndReason): void;
+  matched(roomId: string, users: [string, string]): void;
+  /** Fires once for each room, with the user who did not leave. */
+  ended(roomId: string, partner: string, reason: EndReason): void;
 }
 
 export type UserState = "idle" | "waiting" | "chatting";
@@ -17,6 +18,7 @@ export type UserState = "idle" | "waiting" | "chatting";
 export interface Matchmaker {
   state(userId: string): UserState;
   partner(userId: string): string | undefined;
+  roomId(userId: string): string | undefined;
   /** Queues an idle user. `matched` fires before this returns if someone fits. */
   find(userId: string): void;
   /** Leaves the queue or the room. Only the partner is told, through `ended`. */
@@ -31,13 +33,18 @@ interface Room {
 
 export class MemoryMatchmaker implements Matchmaker {
   readonly #events: MatchmakerEvents;
+  readonly #isBlocked: (a: string, b: string) => boolean;
   readonly #waiting = new Set<string>();
   readonly #rooms = new Map<string, Room>();
   /** Pairs that just chatted, with the timer that lets them meet again. */
   readonly #cooldowns = new Map<string, NodeJS.Timeout>();
 
-  constructor(events: MatchmakerEvents) {
+  constructor(
+    events: MatchmakerEvents,
+    isBlocked: (a: string, b: string) => boolean,
+  ) {
     this.#events = events;
+    this.#isBlocked = isBlocked;
   }
 
   state(userId: string): UserState {
@@ -49,11 +56,17 @@ export class MemoryMatchmaker implements Matchmaker {
     return this.#rooms.get(userId)?.users.find((user) => user !== userId);
   }
 
+  roomId(userId: string): string | undefined {
+    return this.#rooms.get(userId)?.id;
+  }
+
   find(userId: string): void {
     if (this.state(userId) !== "idle") return;
 
     const candidates = [...this.#waiting].filter(
-      (other) => !this.#cooldowns.has(pairKey(userId, other)),
+      (other) =>
+        !this.#cooldowns.has(pairKey(userId, other)) &&
+        !this.#isBlocked(userId, other),
     );
     if (candidates.length === 0) {
       this.#waiting.add(userId);
@@ -73,7 +86,7 @@ export class MemoryMatchmaker implements Matchmaker {
     this.#rooms.delete(userId);
     this.#rooms.delete(partner);
     this.#startCooldown(userId, partner);
-    this.#events.ended(partner, room.id, reason);
+    this.#events.ended(room.id, partner, reason);
   }
 
   close(): void {
@@ -87,8 +100,7 @@ export class MemoryMatchmaker implements Matchmaker {
     const room: Room = { id: randomUUID(), users: [a, b] };
     this.#rooms.set(a, room);
     this.#rooms.set(b, room);
-    this.#events.matched(a, room.id);
-    this.#events.matched(b, room.id);
+    this.#events.matched(room.id, room.users);
   }
 
   #startCooldown(a: string, b: string): void {
@@ -97,7 +109,13 @@ export class MemoryMatchmaker implements Matchmaker {
       this.#cooldowns.delete(key);
       // Any other possible pair was already made by find(), so only these two
       // can have been held back by this cooldown.
-      if (this.#waiting.has(a) && this.#waiting.has(b)) this.#pair(a, b);
+      if (
+        this.#waiting.has(a) &&
+        this.#waiting.has(b) &&
+        !this.#isBlocked(a, b)
+      ) {
+        this.#pair(a, b);
+      }
     }, REMATCH_COOLDOWN_MS);
     timer.unref();
     this.#cooldowns.set(key, timer);

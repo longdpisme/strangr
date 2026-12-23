@@ -2,6 +2,8 @@ import { EventEmitter } from "node:events";
 import type { WebSocket } from "@fastify/websocket";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ChatGateway } from "../src/gateway.ts";
+import { Safety } from "../src/safety.ts";
+import { LibsqlSafetyStore } from "../src/safety-store.ts";
 import { SessionTokens } from "../src/session.ts";
 
 class FakeSocket extends EventEmitter {
@@ -19,7 +21,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   const sessions = new SessionTokens("s".repeat(32));
   socket = new FakeSocket();
-  new ChatGateway(sessions).accept(socket as unknown as WebSocket);
+  const onError = vi.fn();
+  const store = new LibsqlSafetyStore(":memory:");
+  const safety = new Safety({ store, onError });
+  new ChatGateway({ sessions, safety, onError }).accept(
+    socket as unknown as WebSocket,
+    "ip",
+  );
   return () => socket.emit("close");
 });
 

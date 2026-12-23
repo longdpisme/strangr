@@ -39,6 +39,7 @@ npm test
 npm run build       # biên dịch cả hai app ra dist/
 npm start           # chạy bản build, mở http://localhost:3000
 npm run test:e2e    # test trình duyệt trên bản build; lần đầu cần: npx playwright install chromium
+npm run admin -- reports   # xem báo cáo; chạy không tham số để xem các lệnh khác
 ```
 
 ## Quy ước

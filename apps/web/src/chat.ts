@@ -1,8 +1,14 @@
-import type { EndReason, ServerMessage } from "@strangr/server/protocol";
-import type { Connect, Connection } from "./connection.ts";
+import type {
+  EndReason,
+  ReportReason,
+  ServerMessage,
+} from "@strangr/server/protocol";
+import type { SafetyApi } from "./api.ts";
+import type { CloseCause, Connect, Connection } from "./connection.ts";
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 const ACK_TIMEOUT_MS = 10_000;
+const LIMITED_RETRY_MS = 5_000;
 
 export interface ChatLine {
   id: string;
@@ -14,16 +20,19 @@ export interface ChatLine {
 export interface ChatState {
   phase: "start" | "waiting" | "chatting" | "ended";
   online: boolean;
-  /** Another tab took over this session. */
-  replaced: boolean;
+  /** The server refused to search again so soon. */
+  limited: boolean;
+  /** Why the user is back on the start screen, if they did not choose to. */
+  notice: Exclude<CloseCause, "lost"> | null;
   lines: ChatLine[];
-  endReason: EndReason | "connection_lost" | null;
+  endReason: EndReason | "connection_lost" | "blocked" | "reported" | null;
 }
 
 const INITIAL_STATE: ChatState = {
   phase: "start",
   online: false,
-  replaced: false,
+  limited: false,
+  notice: null,
   lines: [],
   endReason: null,
 };
@@ -31,6 +40,7 @@ const INITIAL_STATE: ChatState = {
 /** The chat as the user sees it. Knows nothing about React. */
 export class Chat {
   readonly #connect: Connect;
+  readonly #safety: SafetyApi;
   readonly #listeners = new Set<() => void>();
   #state = INITIAL_STATE;
   #connection: Connection | null = null;
@@ -39,8 +49,9 @@ export class Chat {
   #failures = 0;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(connect: Connect) {
+  constructor(connect: Connect, safety: SafetyApi) {
     this.#connect = connect;
+    this.#safety = safety;
   }
 
   getState = (): ChatState => this.#state;
@@ -69,6 +80,7 @@ export class Chat {
     clearTimeout(this.#retryTimer);
     if (this.#state.online) this.#connection?.send({ type: "leave" });
     else this.#connection?.close();
+    this.#roomId = null;
     this.#update({ phase: "start", lines: [], endReason: null });
   }
 
@@ -86,6 +98,21 @@ export class Chat {
     }, ACK_TIMEOUT_MS);
   }
 
+  /** Works during a chat and for 5 minutes after. Throws if it failed. */
+  async block(): Promise<void> {
+    const roomId = this.#roomId;
+    if (!roomId) return;
+    await this.#safety.block(roomId);
+    if (this.#roomId === roomId) this.#end("blocked");
+  }
+
+  async report(reason: ReportReason, note: string): Promise<void> {
+    const roomId = this.#roomId;
+    if (!roomId) return;
+    await this.#safety.report(roomId, reason, note);
+    if (this.#roomId === roomId) this.#end("reported");
+  }
+
   /** The device lost its network, so the current connection is dead. */
   goOffline(): void {
     this.#connection?.close();
@@ -95,7 +122,8 @@ export class Chat {
     this.#roomId = null;
     this.#update({
       phase: "waiting",
-      replaced: false,
+      limited: false,
+      notice: null,
       lines: [],
       endReason: null,
     });
@@ -105,16 +133,17 @@ export class Chat {
     clearTimeout(this.#retryTimer);
     this.#connection = this.#connect({
       message: (message) => this.#receive(message),
-      closed: ({ replaced }) => this.#closed(replaced),
+      closed: (cause) => this.#closed(cause),
     });
   }
 
-  #closed(replaced: boolean): void {
+  #closed(cause: CloseCause): void {
     this.#connection = null;
     this.#update({ online: false });
 
-    if (replaced) {
-      this.#update({ phase: "start", replaced: true, lines: [] });
+    if (cause !== "lost") {
+      this.#roomId = null;
+      this.#update({ phase: "start", notice: cause, lines: [] });
     } else if (this.#state.phase === "chatting") {
       this.#end("connection_lost");
     } else if (this.#state.phase === "waiting") {
@@ -143,6 +172,7 @@ export class Chat {
         // Replies to an earlier search can arrive late, after the user has
         // already cancelled and searched again. The last one is right.
         if (phase === "chatting") this.#startWaiting();
+        this.#update({ limited: false });
         break;
       case "matched":
         if (phase === "start" || phase === "ended") break;
@@ -158,7 +188,16 @@ export class Chat {
         this.#setStatus(message.id, "sent");
         break;
       case "error":
-        if (message.id !== undefined) this.#setStatus(message.id, "failed");
+        if (message.id !== undefined) {
+          this.#setStatus(message.id, "failed");
+        } else if (message.code === "rate_limited" && phase === "waiting") {
+          this.#update({ limited: true });
+          clearTimeout(this.#retryTimer);
+          this.#retryTimer = setTimeout(
+            () => this.#connection?.send({ type: "find" }),
+            LIMITED_RETRY_MS,
+          );
+        }
         break;
       case "ended":
         if (phase === "chatting" && message.roomId === this.#roomId) {
