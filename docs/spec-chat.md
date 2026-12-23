@@ -21,7 +21,7 @@ Một container chạy một server Fastify, phục vụ cả API, WebSocket và
 - `apps/web`: giao diện, import kiểu từ `protocol.ts` để hai bên không lệch nhau.
 - Hai app dùng chung npm workspaces và một lockfile ở gốc repo.
 
-Hai interface theo [decision-0001](decision-0001-sqlite.md): `Matchmaker` (hàng đợi, phòng; trong bộ nhớ) và `SafetyStore` (báo cáo, chặn, cấm; SQLite qua module `node:sqlite` có sẵn trong Node).
+Hai interface theo [decision-0001](decision-0001-sqlite.md): `Matchmaker` (hàng đợi, phòng; trong bộ nhớ) và `SafetyStore` (báo cáo, chặn, cấm; SQLite qua thư viện `@libsql/client`, dùng file khi chạy trên máy và Turso khi deploy). `SafetyStore` là bất đồng bộ; danh sách chặn của một phiên được nạp khi kết nối, nên ghép cặp và nhắn tin không phải chờ mạng.
 
 ### Phiên ẩn danh
 
@@ -114,7 +114,7 @@ stateDiagram-v2
 
 - WebSocket chỉ nhận `Origin` nằm trong danh sách cho phép, hoặc không có `Origin` (app di động).
 - Ba báo cáo từ ba IP khác nhau trong 24 giờ thì phiên bị cấm 24 giờ.
-- Quản trị viên xem báo cáo, cấm và gỡ cấm bằng lệnh `npm run admin`. Lệnh cấm này áp dụng cho phiên và có thể kèm IP.
+- Quản trị viên xem báo cáo, cấm và gỡ cấm bằng lệnh `npm run admin`, chạy từ máy của mình và nối thẳng tới Turso. Lệnh cấm này áp dụng cho phiên và có thể kèm IP.
 - IP chỉ được lưu dưới dạng băm HMAC, cùng thời hạn với báo cáo hoặc lệnh cấm.
 
 Giới hạn đã biết: xóa dữ liệu trình duyệt sẽ tạo ID mới, nên chặn và cấm theo phiên có thể bị né. Cấm theo IP chặt hơn nhưng có thể ảnh hưởng người dùng chung mạng, vì vậy không tự động.
@@ -150,7 +150,11 @@ Một trang, bốn trạng thái. Công nghệ: xem [decision-0002](decision-000
 
 ### Deploy
 
-Xem [decision-0003](decision-0003-railway.md). Biến môi trường: `SESSION_SECRET`, `DATABASE_PATH`, `ALLOWED_ORIGINS`, `HOST`, `PORT`.
+Render và Turso, đều miễn phí và không cần thẻ. Xem [decision-0003](decision-0003-render-turso.md).
+
+Biến môi trường: `SESSION_SECRET`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `HOST`, `PORT`.
+
+Server ngủ sau 15 phút không có ai dùng. Người đầu tiên vào lại sẽ thấy trang chờ của Render khoảng một phút. Nếu trang đang mở sẵn thì hiện "Đang khởi động server, có thể mất một phút...".
 
 ## Tiêu chí hoàn thành
 
@@ -175,10 +179,11 @@ Giao diện và deploy:
 
 - [ ] Test trình duyệt với hai cửa sổ đi hết luồng: tìm, chat, bỏ qua, báo cáo.
 - [ ] Dùng được ở màn hình rộng 360 px, bàn phím ảo không che ô nhập.
-- [ ] Deploy bản mới không làm mất dữ liệu SQLite, và client tự nối lại.
+- [ ] Deploy bản mới hoặc server ngủ rồi thức dậy không làm mất báo cáo, chặn và cấm; client tự nối lại.
+- [ ] Đăng ký và chạy toàn bộ mà không khai báo thẻ ở đâu.
 
 ## Quyết định liên quan
 
 - [0001: Một server, SQLite](decision-0001-sqlite.md)
 - [0002: Giao diện web](decision-0002-web-ui.md)
-- [0003: Deploy lên Railway](decision-0003-railway.md)
+- [0003: Deploy lên Render và Turso](decision-0003-render-turso.md)

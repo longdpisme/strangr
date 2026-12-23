@@ -45,7 +45,9 @@ iOS và Android nằm cùng repo này và dùng chung API với web.
 
 ## Công nghệ
 
-TypeScript, Node.js, Fastify, WebSocket thuần, SQLite, React, Docker. Lý do: [0001](decision-0001-sqlite.md), [0002](decision-0002-web-ui.md), [0003](decision-0003-railway.md).
+TypeScript, Node.js, Fastify, WebSocket thuần, SQLite, React, Docker. Lý do: [0001](decision-0001-sqlite.md), [0002](decision-0002-web-ui.md), [0003](decision-0003-render-turso.md).
+
+Toàn bộ hệ thống phải chạy miễn phí và đăng ký không cần thẻ trong giai đoạn dùng thử.
 
 ## Chưa chốt
 
