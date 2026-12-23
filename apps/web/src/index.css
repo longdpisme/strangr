@@ -1,0 +1,85 @@
+@import "tailwindcss";
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+
+/* Teal is always "me" and amber is always "the stranger". */
+:root {
+  --background: oklch(0.985 0.004 220);
+  --foreground: oklch(0.24 0.03 230);
+  --muted-foreground: oklch(0.48 0.025 225);
+  --primary: oklch(0.5 0.088 200);
+  --primary-foreground: oklch(0.99 0.005 200);
+  --secondary: oklch(0.935 0.012 215);
+  --secondary-foreground: oklch(0.3 0.03 230);
+  --stranger: oklch(0.93 0.055 82);
+  --stranger-foreground: oklch(0.28 0.04 70);
+  --stranger-mark: oklch(0.8 0.14 75);
+  --accent: oklch(0.935 0.012 215);
+  --accent-foreground: oklch(0.3 0.03 230);
+  --destructive: oklch(0.52 0.19 27);
+  --border: oklch(0.89 0.014 220);
+  --input: oklch(0.68 0.025 220);
+  --ring: oklch(0.6 0.1 200);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.2 0.018 230);
+    --foreground: oklch(0.94 0.008 220);
+    --muted-foreground: oklch(0.73 0.02 220);
+    --primary: oklch(0.75 0.1 197);
+    --primary-foreground: oklch(0.2 0.03 220);
+    --secondary: oklch(0.29 0.022 230);
+    --secondary-foreground: oklch(0.93 0.01 220);
+    --stranger: oklch(0.35 0.045 78);
+    --stranger-foreground: oklch(0.95 0.025 85);
+    --accent: oklch(0.29 0.022 230);
+    --accent-foreground: oklch(0.93 0.01 220);
+    --destructive: oklch(0.74 0.14 25);
+    --border: oklch(0.32 0.022 230);
+    --input: oklch(0.55 0.025 225);
+    --ring: oklch(0.7 0.1 197);
+  }
+}
+
+@theme inline {
+  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-stranger: var(--stranger);
+  --color-stranger-foreground: var(--stranger-foreground);
+  --color-stranger-mark: var(--stranger-mark);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --animate-seek-left: seek-left 2.4s ease-in-out infinite;
+  --animate-seek-right: seek-right 2.4s ease-in-out infinite;
+
+  @keyframes seek-left {
+    50% {
+      translate: -0.9rem;
+    }
+  }
+  @keyframes seek-right {
+    50% {
+      translate: 0.9rem;
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+}

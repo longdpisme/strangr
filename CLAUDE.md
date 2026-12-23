@@ -1,6 +1,6 @@
 # strangr
 
-Chat ẩn danh 1-1, ghép ngẫu nhiên với người lạ. Hiện chỉ có server/API; web, iOS, Android thêm sau trong cùng repo. Phạm vi: `docs/brief.md`.
+Chat ẩn danh 1-1, ghép ngẫu nhiên với người lạ. Hiện có server/API (`apps/server`) và web (`apps/web`); iOS, Android thêm sau trong cùng repo. Phạm vi: `docs/brief.md`.
 
 ## Nguồn sự thật
 
@@ -23,25 +23,29 @@ Chat ẩn danh 1-1, ghép ngẫu nhiên với người lạ. Hiện chỉ có se
 
 PR được squash merge, nên tiêu đề và mô tả trở thành commit trên `main`.
 
-- Tiêu đề: `feat(server): ...`, `fix(server): ...`, `docs: ...`
+- Tiêu đề: `feat(server): ...`, `fix(web): ...`, `docs: ...`
 - Mô tả: theo mẫu `Why` / `Rejected` / `Decision` / `Closes`. Bỏ dòng không dùng.
 
 ## Lệnh
 
-Chạy trong `apps/server`, cần Node 24 (`.nvmrc`):
+Chạy ở thư mục gốc, cần Node 24 (`.nvmrc`):
 
 ```sh
 npm ci              # cài đặt
-npm run dev         # chạy, tự khởi động lại khi sửa code
+npm run dev         # chạy server và web, mở http://localhost:5173
 npm run lint        # kiểm tra; npm run format để tự sửa
 npm run typecheck
 npm test
-npm run build       # biên dịch ra dist/
+npm run build       # biên dịch cả hai app ra dist/
+npm start           # chạy bản build, mở http://localhost:3000
+npm run test:e2e    # test trình duyệt trên bản build; lần đầu cần: npx playwright install chromium
 ```
 
 ## Quy ước
 
 - Docs viết tiếng Việt; code, tên biến và comment viết tiếng Anh.
+- Component trong `apps/web/src/components/ui` lấy từ shadcn/ui, giữ gần bản gốc.
+- Mọi chuỗi hiển thị nằm trong `apps/web/src/vi.ts`.
 - Không ghi nội dung tin nhắn vào log.
 
 ## Khi chưa rõ

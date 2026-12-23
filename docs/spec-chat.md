@@ -92,7 +92,9 @@ stateDiagram-v2
 
 - Server ping mỗi 20 giây; hai lần liên tiếp không có trả lời thì ngắt kết nối ở lượt kế tiếp (chậm nhất khoảng 60 giây).
 - Đối phương nhận `ended` với `disconnected`. Phòng không được khôi phục.
-- Client tự kết nối lại, giãn dần từ 1 đến 15 giây kèm độ trễ ngẫu nhiên, rồi về màn hình bắt đầu. Với `4001`, `4003`, `4004` thì không tự nối lại; `4003` thì xin token mới.
+- Client chỉ kết nối khi người dùng bấm tìm, và chỉ tự kết nối lại khi đang tìm: giãn dần đến tối đa 15 giây kèm độ trễ ngẫu nhiên, nối được thì tìm tiếp. Tab để không vì vậy không giữ server miễn phí thức.
+- Đang chat mà mất kết nối thì cuộc chat kết thúc, tin cũ vẫn đọc được. Client coi là mất kết nối khi trình duyệt báo mất mạng, hoặc khi một tin không có `sent` sau 10 giây.
+- `4003` thì xin token mới ở lần kết nối sau. `4001` và `4004` thì không tự nối lại.
 
 ### Tin nhắn và quyền riêng tư
 
@@ -146,7 +148,7 @@ Một trang, bốn trạng thái. Công nghệ: xem [decision-0002](decision-000
 - Menu `⋮`: Chặn, Báo cáo (hộp thoại chọn lý do), Rời đi.
 - Màn hình 1 có quy tắc ngắn và cách xử lý tin nhắn. Lựa chọn 18+ được nhớ trên thiết bị.
 - Tin của mình hiện mờ đến khi có `sent`; bị từ chối thì báo ngay tại tin đó.
-- Mất mạng thì hiện thanh "Đang kết nối lại...".
+- Đang tìm mà chưa kết nối được thì hiện "Đang kết nối...".
 - Enter để gửi, Shift+Enter để xuống dòng. Dùng được bằng bàn phím và trình đọc màn hình.
 
 ### Deploy
@@ -155,7 +157,7 @@ Render và Turso, đều miễn phí và không cần thẻ. Xem [decision-0003]
 
 Biến môi trường: `SESSION_SECRET`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `HOST`, `PORT`. `SESSION_SECRET` dài ít nhất 32 ký tự và bắt buộc khi `NODE_ENV=production`; khi chạy trên máy mà bỏ trống thì server tự tạo, và phiên mất sau mỗi lần khởi động lại.
 
-Server ngủ sau 15 phút không có ai dùng. Người đầu tiên vào lại sẽ thấy trang chờ của Render khoảng một phút. Nếu trang đang mở sẵn thì hiện "Đang khởi động server, có thể mất một phút...".
+Server ngủ sau 15 phút không có ai dùng. Người đầu tiên vào lại sẽ thấy trang chờ của Render khoảng một phút. Nếu trang đang mở sẵn thì sau 4 giây chờ sẽ hiện "Đang khởi động server, có thể mất một phút...".
 
 ## Tiêu chí hoàn thành
 
@@ -179,7 +181,8 @@ An toàn:
 Giao diện và deploy:
 
 - [ ] Test trình duyệt với hai cửa sổ đi hết luồng: tìm, chat, bỏ qua, báo cáo.
-- [ ] Dùng được ở màn hình rộng 360 px, bàn phím ảo không che ô nhập.
+- [x] Dùng được ở màn hình rộng 360 px.
+- [ ] Bàn phím ảo không che ô nhập, thử trên điện thoại thật.
 - [ ] Deploy bản mới hoặc server ngủ rồi thức dậy không làm mất báo cáo, chặn và cấm; client tự nối lại.
 - [ ] Đăng ký và chạy toàn bộ mà không khai báo thẻ ở đâu.
 

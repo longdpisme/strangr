@@ -1,0 +1,139 @@
+import type { ClientMessage } from "@strangr/server/protocol";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Chat } from "../src/chat.ts";
+import type { ConnectionEvents } from "../src/connection.ts";
+
+let connections: { events: ConnectionEvents; sent: ClientMessage[] }[];
+let chat: Chat;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  connections = [];
+  chat = new Chat((events) => {
+    const sent: ClientMessage[] = [];
+    connections.push({ events, sent });
+    return {
+      send: (message) => sent.push(message),
+      close: () => events.closed({ replaced: false }),
+    };
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function server() {
+  const connection = connections.at(-1);
+  if (!connection) throw new Error("Not connected");
+  return connection;
+}
+
+function startChatting(roomId = "r1"): void {
+  chat.find();
+  server().events.message({ type: "ready" });
+  server().events.message({ type: "matched", roomId });
+}
+
+test("connects on the first search and reuses the connection after", () => {
+  expect(connections).toHaveLength(0);
+  startChatting();
+  expect(chat.getState().phase).toBe("chatting");
+
+  chat.leave();
+  chat.find();
+  expect(connections).toHaveLength(1);
+  expect(server().sent.map(({ type }) => type)).toEqual([
+    "find",
+    "leave",
+    "find",
+  ]);
+});
+
+test("a line stays pending until the server confirms or rejects it", () => {
+  startChatting();
+  chat.send("one");
+  chat.send("two");
+  const statuses = () => chat.getState().lines.map(({ status }) => status);
+  expect(statuses()).toEqual(["pending", "pending"]);
+
+  const [first, second] = chat.getState().lines;
+  server().events.message({ type: "sent", id: first?.id as string });
+  server().events.message({
+    type: "error",
+    code: "invalid_state",
+    id: second?.id as string,
+  });
+  expect(statuses()).toEqual(["sent", "failed"]);
+});
+
+test("losing the connection ends the chat and does not reconnect", () => {
+  startChatting();
+  chat.send("lost");
+  server().events.closed({ replaced: false });
+
+  expect(chat.getState()).toMatchObject({
+    phase: "ended",
+    endReason: "connection_lost",
+    lines: [{ status: "failed" }],
+  });
+  vi.advanceTimersByTime(60_000);
+  expect(connections).toHaveLength(1);
+});
+
+test("a message without an answer for 10 seconds means a lost connection", () => {
+  startChatting();
+  chat.send("anyone?");
+  vi.advanceTimersByTime(10_000);
+
+  expect(chat.getState().endReason).toBe("connection_lost");
+});
+
+test("keeps searching through failures, waiting at most 15 seconds", () => {
+  chat.find();
+  for (let attempt = 1; attempt <= 8; attempt++) {
+    expect(connections).toHaveLength(attempt);
+    server().events.closed({ replaced: false });
+    expect(chat.getState().phase).toBe("waiting");
+    vi.advanceTimersByTime(15_000);
+  }
+
+  server().events.message({ type: "ready" });
+  expect(server().sent).toEqual([{ type: "find" }]);
+});
+
+test("cancelling while offline stops reconnecting", () => {
+  chat.find();
+  server().events.closed({ replaced: false });
+  chat.leave();
+
+  vi.advanceTimersByTime(60_000);
+  expect(connections).toHaveLength(1);
+  expect(chat.getState().phase).toBe("start");
+});
+
+test("stops when another tab takes over", () => {
+  startChatting();
+  server().events.closed({ replaced: true });
+
+  expect(chat.getState()).toMatchObject({ phase: "start", replaced: true });
+});
+
+test("ignores what still arrives from a room that was left", () => {
+  startChatting("r1");
+  chat.skip();
+  server().events.message({ type: "message", text: "late", at: "" });
+  server().events.message({ type: "matched", roomId: "r2" });
+  server().events.message({ type: "ended", roomId: "r1", reason: "left" });
+
+  expect(chat.getState()).toMatchObject({ phase: "chatting", lines: [] });
+});
+
+test("ignores a match that arrives after cancelling", () => {
+  chat.find();
+  server().events.message({ type: "ready" });
+  chat.leave();
+  server().events.message({ type: "matched", roomId: "r1" });
+
+  expect(chat.getState().phase).toBe("start");
+});

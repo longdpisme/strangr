@@ -13,30 +13,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The branch ruleset requires this check by name.
   server:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: apps/server
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version-file: apps/server/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: apps/server/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: docker build -t strangr-server .
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: docker build -t strangr .
       - name: Smoke test the image
         run: |
-          docker run -d --name server -p 3000:3000 -e SESSION_SECRET="$(openssl rand -hex 32)" strangr-server
+          docker run -d --name strangr -p 3000:3000 -e SESSION_SECRET="$(openssl rand -hex 32)" strangr
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://localhost:3000/health
-          docker stop server
-          test "$(docker inspect -f '{{.State.ExitCode}}' server)" = 0
+          curl --fail --silent --show-error http://localhost:3000/ | grep '<div id="root">'
+          docker stop strangr
+          test "$(docker inspect -f '{{.State.ExitCode}}' strangr)" = 0
