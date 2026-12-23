@@ -1,16 +1,24 @@
 import { buildApp } from "./app.ts";
+import { loadConfig } from "./config.ts";
 
-const app = buildApp({ logger: true });
+const { host, port, ...options } = loadConfig(process.env);
+
+const app = await buildApp({
+  ...options,
+  logger: {
+    serializers: {
+      // The default serializer also logs the client's IP address.
+      req: ({ method, url }) => ({ method, url }),
+    },
+  },
+});
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => void app.close());
 }
 
 try {
-  await app.listen({
-    host: process.env.HOST ?? "127.0.0.1",
-    port: Number(process.env.PORT ?? 3000),
-  });
+  await app.listen({ host, port });
 } catch (error) {
   app.log.error(error);
   process.exit(1);

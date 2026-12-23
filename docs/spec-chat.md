@@ -43,7 +43,7 @@ Trừ hai endpoint đầu, mọi request cần header `Authorization: Bearer <to
 - `reason`: `minor`, `sexual`, `harassment`, `spam`, `other`. `note` tối đa 500 ký tự.
 - Server tự suy ra đối phương từ `roomId`, nên client không bao giờ thấy ID của người kia.
 - Chặn và báo cáo đều kết thúc cuộc chat. Báo cáo cũng chặn luôn. Đối phương chỉ thấy lý do `left`.
-- Lỗi có dạng `{error: {code, message}}`. Mã: `invalid_request` 400, `unauthorized` 401, `banned` 403, `room_not_found` 404, `rate_limited` 429.
+- Lỗi có dạng `{error: {code, message}}`. Mã: `invalid_request` 400, `unauthorized` 401, `banned` 403, `forbidden_origin` 403, `not_found` 404, `room_not_found` 404, `rate_limited` 429, `internal` 500.
 
 ### WebSocket `/ws`
 
@@ -54,7 +54,7 @@ Mỗi thông điệp là một JSON có `type`. Thông điệp đầu tiên ph�
 | `hello {token}` | Xác thực |
 | `find` | Vào hàng đợi |
 | `message {id, text}` | Gửi tin; `id` do client tạo |
-| `skip` | Kết thúc phòng và tìm người mới |
+| `skip` | Kết thúc phòng và tìm người mới; đang `idle` thì giống `find`, vì đối phương có thể vừa rời đi trước đó |
 | `leave` | Rời phòng hoặc hàng đợi |
 
 | Server gửi | Ý nghĩa |
@@ -67,7 +67,7 @@ Mỗi thông điệp là một JSON có `type`. Thông điệp đầu tiên ph�
 | `ended {roomId, reason}` | `left` hoặc `disconnected` |
 | `error {code, id?}` | `invalid_message`, `invalid_state`, `rate_limited`; `id` là tin bị từ chối |
 
-Mã đóng kết nối: `4001` bị thay bởi kết nối khác, `4003` token sai hoặc hết hạn, `4004` bị cấm, `1012` server khởi động lại.
+Mã đóng kết nối: `4001` bị thay bởi kết nối khác, `4003` token sai, hết hạn hoặc không gửi `hello` kịp, `4004` bị cấm, `1012` server khởi động lại.
 
 Trạng thái của một kết nối:
 
@@ -78,6 +78,7 @@ stateDiagram-v2
   waiting --> chatting: matched
   waiting --> idle: leave
   chatting --> waiting: skip
+  idle --> waiting: skip
   chatting --> idle: leave / ended
 ```
 
@@ -89,7 +90,7 @@ stateDiagram-v2
 
 ### Mất kết nối
 
-- Server ping mỗi 20 giây; hai lần không trả lời thì coi là mất kết nối.
+- Server ping mỗi 20 giây; hai lần liên tiếp không có trả lời thì ngắt kết nối ở lượt kế tiếp (chậm nhất khoảng 60 giây).
 - Đối phương nhận `ended` với `disconnected`. Phòng không được khôi phục.
 - Client tự kết nối lại, giãn dần từ 1 đến 15 giây kèm độ trễ ngẫu nhiên, rồi về màn hình bắt đầu. Với `4001`, `4003`, `4004` thì không tự nối lại; `4003` thì xin token mới.
 
@@ -112,7 +113,7 @@ stateDiagram-v2
 | Chặn và báo cáo | 10 lần/giờ mỗi loại |
 | Kích thước một thông điệp | 8 KB |
 
-- WebSocket chỉ nhận `Origin` nằm trong danh sách cho phép, hoặc không có `Origin` (app di động).
+- WebSocket chỉ nhận `Origin` trùng tên miền của server hoặc nằm trong `ALLOWED_ORIGINS`, hoặc không có `Origin` (app di động).
 - Ba báo cáo từ ba IP khác nhau trong 24 giờ thì phiên bị cấm 24 giờ.
 - Quản trị viên xem báo cáo, cấm và gỡ cấm bằng lệnh `npm run admin`, chạy từ máy của mình và nối thẳng tới Turso. Lệnh cấm này áp dụng cho phiên và có thể kèm IP.
 - IP chỉ được lưu dưới dạng băm HMAC, cùng thời hạn với báo cáo hoặc lệnh cấm.
@@ -152,7 +153,7 @@ Một trang, bốn trạng thái. Công nghệ: xem [decision-0002](decision-000
 
 Render và Turso, đều miễn phí và không cần thẻ. Xem [decision-0003](decision-0003-render-turso.md).
 
-Biến môi trường: `SESSION_SECRET`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `HOST`, `PORT`.
+Biến môi trường: `SESSION_SECRET`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `HOST`, `PORT`. `SESSION_SECRET` dài ít nhất 32 ký tự và bắt buộc khi `NODE_ENV=production`; khi chạy trên máy mà bỏ trống thì server tự tạo, và phiên mất sau mỗi lần khởi động lại.
 
 Server ngủ sau 15 phút không có ai dùng. Người đầu tiên vào lại sẽ thấy trang chờ của Render khoảng một phút. Nếu trang đang mở sẵn thì hiện "Đang khởi động server, có thể mất một phút...".
 
@@ -160,12 +161,12 @@ Server ngủ sau 15 phút không có ai dùng. Người đầu tiên vào lại 
 
 Chat:
 
-- [ ] Hai client bấm tìm thì cùng nhận `matched` và nhắn được cho nhau.
-- [ ] Client thứ ba không nhận được tin của phòng đó.
-- [ ] `skip` đưa người bấm về hàng đợi và báo `ended` cho người kia.
-- [ ] Đóng kết nối đột ngột thì người kia nhận `ended` với `disconnected`.
-- [ ] Hai người vừa chat xong không bị ghép lại trong 30 giây, sau đó thì được.
-- [ ] Token sai, thông điệp sai định dạng hoặc sai trạng thái đều bị từ chối mà không làm sập server.
+- [x] Hai client bấm tìm thì cùng nhận `matched` và nhắn được cho nhau.
+- [x] Client thứ ba không nhận được tin của phòng đó.
+- [x] `skip` đưa người bấm về hàng đợi và báo `ended` cho người kia.
+- [x] Đóng kết nối đột ngột thì người kia nhận `ended` với `disconnected`.
+- [x] Hai người vừa chat xong không bị ghép lại trong 30 giây, sau đó thì được.
+- [x] Token sai, thông điệp sai định dạng hoặc sai trạng thái đều bị từ chối mà không làm sập server.
 
 An toàn:
 
