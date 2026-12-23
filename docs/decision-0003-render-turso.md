@@ -24,7 +24,7 @@ Giới hạn, xem ngày 2026-12-24:
 
 ## Đã loại
 
-- **Railway:** dùng thử không cần thẻ nhưng [chỉ có 5 USD một lần](https://docs.railway.com/pricing/plans), sau đó phải trả phí.
+- **Railway:** dùng thử không cần thẻ nhưng [chỉ có 5 USD một lần](https://docs.railway.com/pricing/plans); sau đó [chỉ còn khoảng 1 USD mỗi tháng](https://render.com/articles/platforms-with-a-real-free-tier-for-developers-in-2026), không đủ chạy cả tháng.
 - **Fly.io, Koyeb, Oracle Cloud, Google Cloud Run:** [cần thẻ khi đăng ký](https://snapdeploy.dev/blog/free-cloud-deployment-platforms-2026-comparison).
 - **Cloudflare Workers + Durable Objects:** miễn phí, không cần thẻ và không phải chờ server thức dậy. Đổi lại phải bỏ Fastify và Docker, viết server theo cách riêng của Cloudflare và khó chuyển đi. Đây là phương án thay thế tốt nhất nếu thời gian chờ của Render gây khó chịu.
 - **Postgres miễn phí của Render:** bị xóa sau 30 ngày.
