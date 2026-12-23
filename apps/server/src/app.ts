@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import fastifyStatic from "@fastify/static";
 import websocket from "@fastify/websocket";
 import Fastify, {
   type FastifyError,
@@ -8,6 +11,8 @@ import { ChatGateway } from "./gateway.ts";
 import { CloseCode } from "./protocol.ts";
 import { SessionTokens } from "./session.ts";
 
+// Resolves to apps/web/dist from both src/ and dist/.
+const WEB_ROOT = fileURLToPath(new URL("../../web/dist", import.meta.url));
 const MAX_FRAME_BYTES = 8 * 1024;
 const CLOSE_TIMEOUT_MS = 1_000;
 
@@ -84,6 +89,21 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     },
     (socket) => gateway.accept(socket),
   );
+
+  // Absent in development, where Vite serves the web app.
+  if (existsSync(WEB_ROOT)) {
+    await app.register(fastifyStatic, {
+      root: WEB_ROOT,
+      setHeaders(reply, path) {
+        // Vite puts a content hash in the names of everything in assets/.
+        const hashed = path.startsWith(`${WEB_ROOT}/assets/`);
+        reply.header(
+          "cache-control",
+          hashed ? "public, max-age=31536000, immutable" : "no-cache",
+        );
+      },
+    });
+  }
 
   return app;
 }

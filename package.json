@@ -1,0 +1,25 @@
+{
+  "name": "strangr",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "concurrently --kill-others --names server,web \"npm run dev -w @strangr/server\" \"npm run dev -w @strangr/web\"",
+    "build": "npm run build --workspaces",
+    "start": "npm start -w @strangr/server",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test --workspaces",
+    "test:e2e": "npm run test:e2e -w @strangr/web"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "concurrently": "^10.1.0"
+  }
+}

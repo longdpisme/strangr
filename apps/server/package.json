@@ -3,24 +3,22 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=24"
+  "exports": {
+    "./protocol": "./src/protocol.ts"
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env --watch src/main.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
-    "lint": "biome check .",
-    "format": "biome check --write .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
     "fastify": "^5.12.10"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.12",
     "@types/node": "^24.19.5",
     "@types/ws": "^8.18.2",
     "typescript": "^7.1.2",
