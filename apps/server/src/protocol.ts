@@ -48,6 +48,52 @@ export const TOPICS = [
   "talk",
 ] as const;
 
+export const STICKERS = [
+  "wave",
+  "laugh",
+  "rofl",
+  "smile",
+  "wink",
+  "love",
+  "kiss",
+  "cool",
+  "think",
+  "shock",
+  "cry",
+  "sob",
+  "angry",
+  "sleepy",
+  "shy",
+  "party",
+  "heart",
+  "broken",
+  "fire",
+  "star",
+  "clap",
+  "pray",
+  "muscle",
+  "ok",
+  "thumbs",
+  "hug",
+  "coffee",
+  "beer",
+  "cake",
+  "flower",
+  "ghost",
+  "poop",
+] as const;
+export const REACTIONS = [
+  "like",
+  "love",
+  "haha",
+  "wow",
+  "sad",
+  "angry",
+] as const;
+
+export type Sticker = (typeof STICKERS)[number];
+export type Reaction = (typeof REACTIONS)[number];
+
 export type Avatar = (typeof AVATARS)[number];
 export type Language = (typeof LANGUAGES)[number];
 export type Topic = (typeof TOPICS)[number];
@@ -88,6 +134,8 @@ export type ClientMessage =
   | { type: "hello"; token: string }
   | { type: "find"; profile?: Profile; prefs?: Prefs }
   | { type: "message"; id: string; text: string }
+  | { type: "sticker"; id: string; sticker: Sticker }
+  | { type: "react"; seq: number; reaction: Reaction | null }
   | { type: "skip" }
   | { type: "leave" };
 
@@ -111,8 +159,10 @@ export type ServerMessage =
   | { type: "ready" }
   | { type: "waiting" }
   | { type: "matched"; roomId: string; partner?: Partner }
-  | { type: "sent"; id: string }
-  | { type: "message"; text: string; at: string }
+  | { type: "sent"; id: string; seq: number }
+  | { type: "message"; seq: number; text: string; at: string }
+  | { type: "sticker"; seq: number; sticker: Sticker; at: string }
+  | { type: "reaction"; seq: number; reaction: Reaction | null }
   | { type: "ended"; roomId: string; reason: EndReason }
   | { type: "error"; code: ErrorCode; id?: string };
 
@@ -136,10 +186,8 @@ export function parseClientMessage(raw: string): ParseResult {
   }
   if (typeof value !== "object" || value === null) return { ok: false };
 
-  const { type, token, id, text, profile, prefs } = value as Record<
-    string,
-    unknown
-  >;
+  const { type, token, id, text, profile, prefs, sticker, seq, reaction } =
+    value as Record<string, unknown>;
   switch (type) {
     case "find": {
       if (profile === undefined) return { ok: true, message: { type } };
@@ -158,16 +206,36 @@ export function parseClientMessage(raw: string): ParseResult {
       return typeof token === "string"
         ? { ok: true, message: { type, token } }
         : { ok: false };
-    case "message":
-      if (typeof id !== "string" || !id || id.length > MAX_ID_LENGTH) {
+    case "sticker":
+      if (!isValidId(id)) return { ok: false };
+      return STICKERS.includes(sticker as Sticker)
+        ? { ok: true, message: { type, id, sticker: sticker as Sticker } }
+        : { ok: false, id };
+    case "react":
+      if (!Number.isInteger(seq) || (seq as number) < 1) return { ok: false };
+      if (reaction !== null && !REACTIONS.includes(reaction as Reaction)) {
         return { ok: false };
       }
+      return {
+        ok: true,
+        message: {
+          type,
+          seq: seq as number,
+          reaction: reaction as Reaction | null,
+        },
+      };
+    case "message":
+      if (!isValidId(id)) return { ok: false };
       return isValidText(text)
         ? { ok: true, message: { type, id, text } }
         : { ok: false, id };
     default:
       return { ok: false };
   }
+}
+
+function isValidId(id: unknown): id is string {
+  return typeof id === "string" && id !== "" && id.length <= MAX_ID_LENGTH;
 }
 
 function isValidText(text: unknown): text is string {

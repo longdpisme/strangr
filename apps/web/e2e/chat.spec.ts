@@ -180,3 +180,27 @@ test("profiles are remembered and shown to the partner", async ({
   await b.close();
   await a.close();
 });
+
+test("stickers and reactions reach the other person", async ({ browser }) => {
+  const [a, b] = await openPair(browser);
+
+  await a.getByRole("button", { name: "Sticker" }).click();
+  await a.getByRole("button", { name: "👋" }).click();
+  const sticker = b.getByRole("img", { name: "Sticker" });
+  await expect(sticker).toHaveText("👋");
+
+  await sticker.click();
+  await b.getByRole("button", { name: "Haha" }).click();
+  await expect(a.getByRole("log")).toContainText("Cảm xúc: 😂");
+
+  await a.getByLabel("Nhập tin nhắn").fill("Xin chào bạn");
+  await a.getByLabel("Nhập tin nhắn").press("Enter");
+  await b.getByRole("log").getByText("Xin chào bạn").click();
+  await b.getByRole("button", { name: "Yêu" }).click();
+  await expect(a.getByRole("log")).toContainText("Cảm xúc: ❤️");
+  await b.getByRole("log").getByText("Xin chào bạn").click();
+  await b.getByRole("button", { name: "Yêu" }).click();
+  await expect(a.getByRole("log")).not.toContainText("❤️");
+  await a.close();
+  await b.close();
+});

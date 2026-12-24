@@ -46,6 +46,7 @@ export class ChatGateway {
   readonly #matchmaker: Matchmaker;
   readonly #messageLimit = new RateLimiter(5, 5_000);
   readonly #findLimit = new RateLimiter(20, 60_000);
+  readonly #reactLimit = new RateLimiter(20, 10_000);
 
   constructor({ sessions, safety, onError }: GatewayOptions) {
     this.#sessions = sessions;
@@ -243,7 +244,11 @@ export class ChatGateway {
         this.#matchmaker.leave(userId, "left");
         break;
       case "message":
+      case "sticker":
         this.#relay(userId, socket, message);
+        break;
+      case "react":
+        this.#react(userId, socket, message);
         break;
       case "hello":
         sendError(socket, "invalid_state");
@@ -254,8 +259,9 @@ export class ChatGateway {
   #relay(
     userId: string,
     socket: WebSocket,
-    { id, text }: { id: string; text: string },
+    message: Extract<ClientMessage, { type: "message" | "sticker" }>,
   ): void {
+    const { id } = message;
     const partner = this.#matchmaker.partner(userId);
     const roomId = this.#matchmaker.roomId(userId);
     if (!partner || !roomId) {
@@ -267,9 +273,42 @@ export class ChatGateway {
       return;
     }
     const at = new Date().toISOString();
-    this.rooms.add(roomId, { from: userId, text, at });
-    this.#sendTo(partner, { type: "message", text, at });
-    send(socket, { type: "sent", id });
+    // Reports show a sticker by its code.
+    const text =
+      message.type === "message"
+        ? message.text
+        : `[sticker:${message.sticker}]`;
+    const seq = this.rooms.add(roomId, { from: userId, text, at });
+    this.#sendTo(
+      partner,
+      message.type === "message"
+        ? { type: "message", seq, text, at }
+        : { type: "sticker", seq, sticker: message.sticker, at },
+    );
+    send(socket, { type: "sent", id, seq });
+  }
+
+  #react(
+    userId: string,
+    socket: WebSocket,
+    { seq, reaction }: Extract<ClientMessage, { type: "react" }>,
+  ): void {
+    const partner = this.#matchmaker.partner(userId);
+    const roomId = this.#matchmaker.roomId(userId);
+    if (!partner || !roomId) {
+      sendError(socket, "invalid_state");
+      return;
+    }
+    if (!this.rooms.has(roomId, seq)) {
+      sendError(socket, "invalid_message");
+      return;
+    }
+    if (!this.#reactLimit.take(userId)) {
+      sendError(socket, "rate_limited");
+      return;
+    }
+    // Reactions are not logged, so a report never contains them.
+    this.#sendTo(partner, { type: "reaction", seq, reaction });
   }
 
   #find({ id: userId, socket, seeker }: Client): void {

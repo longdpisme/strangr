@@ -58,7 +58,7 @@ Server gửi:
 └──────────────────────┘
 ```
 
-- Bấm giữ một tin (hoặc rê chuột vào trên máy tính) để hiện thanh 6 cảm xúc.
+- Chạm vào một tin để hiện thanh 6 cảm xúc, chạm lần nữa để ẩn. Cảm xúc của hai bên hiện trong một ô nhỏ dưới tin.
 - Nút 😊 cạnh ô nhập mở bảng 32 sticker. Bấm một sticker là gửi luôn.
 - Dùng được bằng bàn phím: mỗi tin có nút "Thả cảm xúc" cho trình đọc màn hình.
 
