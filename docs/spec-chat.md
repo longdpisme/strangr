@@ -86,7 +86,7 @@ stateDiagram-v2
 
 ### Ghép cặp
 
-- Chọn ngẫu nhiên một người trong số người đang chờ và hợp lệ.
+- Chọn ngẫu nhiên một người trong số người đang chờ và hợp lệ. Thứ tự ưu tiên theo hồ sơ: xem [spec-profile](spec-profile.md#ghép-cặp).
 - Không ghép hai người đã chặn nhau (một chiều là đủ).
 - Không ghép lại hai người vừa chat với nhau trong 30 giây. Server thử lại định kỳ để người chờ không bị kẹt.
 
