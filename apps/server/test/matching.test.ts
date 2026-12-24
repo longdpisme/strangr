@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ANYONE, MemoryMatchmaker, type Seeker } from "../src/matchmaker.ts";
 import type { Profile } from "../src/protocol.ts";
-import { sides } from "../src/room.ts";
-import { prefs, profile } from "./fixtures.ts";
+import { matchmakerHelpers, prefs, profile } from "./fixtures.ts";
 
 describe("matching by preference", () => {
   const events = { matched: vi.fn(), ended: vi.fn() };
   let matchmaker: MemoryMatchmaker;
+  const { find, state, partner } = matchmakerHelpers(() => matchmaker);
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -18,20 +18,6 @@ describe("matching by preference", () => {
     matchmaker.close();
     vi.useRealTimers();
   });
-
-  function find(id: string, seeker: Seeker = ANYONE): void {
-    matchmaker.find({ id, ipHash: `ip-${id}` }, seeker);
-  }
-
-  function state(id: string): string {
-    return matchmaker.state(id).kind;
-  }
-
-  function partner(id: string): string | undefined {
-    const current = matchmaker.state(id);
-    if (current.kind !== "chatting") return undefined;
-    return sides(current.room, id)?.partner.id;
-  }
 
   function seeker(changes: Partial<Profile> = {}, prefChanges = {}): Seeker {
     return {

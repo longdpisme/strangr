@@ -9,11 +9,11 @@ import {
   type Seeker,
   type User,
 } from "./matchmaker.ts";
+import { parseClientMessage } from "./parse.ts";
 import {
   CloseCode,
   type ErrorCode,
   type Partner,
-  parseClientMessage,
   type ServerMessage,
 } from "./protocol.ts";
 import { addLine, type Member, markSaved, type Room, sides } from "./room.ts";

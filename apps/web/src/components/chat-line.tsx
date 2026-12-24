@@ -31,57 +31,17 @@ export function Line({
   /** Given for the last line of a group, which shows the time. */
   now?: number | undefined;
 }) {
-  const mine = line.from === "me";
   const reactions = Object.values(line.reactions);
   return (
     <div
       data-seq={line.seq}
       className={cn(
         "flex max-w-[80%] flex-col",
-        mine ? "items-end self-end" : "items-start",
+        line.from === "me" ? "items-end self-end" : "items-start",
       )}
     >
-      {quote && (
-        <button
-          type="button"
-          onClick={(event) => scrollTo(event, quote.seq)}
-          className="mb-1 max-w-full truncate rounded-lg border-l-2 border-primary/60 bg-secondary px-2 py-1 text-left text-sm text-muted-foreground"
-        >
-          <span className="sr-only">{text.chat.quoted} </span>
-          {snippet(quote)}
-        </button>
-      )}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button below serves keyboards */}
-      <p
-        onClick={onPick}
-        className={cn(
-          "break-words whitespace-pre-wrap",
-          line.sticker
-            ? "text-6xl leading-none"
-            : [
-                "rounded-2xl px-4 py-2.5",
-                mine
-                  ? "rounded-br-sm bg-primary text-primary-foreground"
-                  : "rounded-bl-sm bg-stranger text-stranger-foreground",
-              ],
-          line.status === "pending" && "opacity-60",
-          onPick && "cursor-pointer",
-        )}
-      >
-        <span className="sr-only">
-          {mine ? text.chat.me : text.chat.stranger}:{" "}
-        </span>
-        {line.sticker ? (
-          <span role="img" aria-label={text.chat.sticker}>
-            {STICKER_EMOJI[line.sticker] ?? ""}
-          </span>
-        ) : (
-          line.text
-        )}
-        {line.status === "pending" && (
-          <span className="sr-only"> ({text.chat.pending})</span>
-        )}
-      </p>
+      {quote && <Quote quote={quote} />}
+      <Bubble line={line} onPick={onPick} />
       {reactions.length > 0 && (
         <p className="-mt-1 rounded-full border bg-background px-1.5 text-sm">
           <span className="sr-only">{text.chat.reactions}: </span>
@@ -99,54 +59,137 @@ export function Line({
         </button>
       )}
       {picking && (
-        <fieldset
-          aria-label={text.chat.react}
-          className="m-0 mt-1 flex min-w-0 gap-1 rounded-full border bg-background p-1 shadow-sm"
-        >
-          {REACTIONS.map((reaction) => (
-            <button
-              key={reaction}
-              type="button"
-              aria-label={text.reactions[reaction]}
-              aria-pressed={line.reactions.me === reaction}
-              onClick={() => onReact(reaction)}
-              className={cn(
-                "flex size-9 items-center justify-center rounded-full text-xl",
-                line.reactions.me === reaction
-                  ? "bg-primary/15"
-                  : "hover:bg-secondary",
-              )}
-            >
-              {REACTION_EMOJI[reaction]}
-            </button>
-          ))}
-          {onReply && (
-            <button
-              type="button"
-              aria-label={text.chat.reply}
-              title={text.chat.reply}
-              onClick={onReply}
-              className="flex size-9 items-center justify-center rounded-full hover:bg-secondary"
-            >
-              <Reply className="size-5" />
-            </button>
-          )}
-        </fieldset>
+        <ReactionBar line={line} onReact={onReact} onReply={onReply} />
       )}
       {line.status === "failed" && (
         <p className="pt-1 text-sm text-destructive">{text.chat.failed}</p>
       )}
-      {now !== undefined && (
-        <time
-          dateTime={new Date(line.at).toISOString()}
-          title={fullTime(line.at)}
-          className="px-1 pt-0.5 text-xs text-muted-foreground"
-        >
-          {relativeTime(line.at, now)}
-          {seen && ` · ${text.chat.seen}`}
-        </time>
-      )}
+      {now !== undefined && <LineTime at={line.at} now={now} seen={seen} />}
     </div>
+  );
+}
+
+function Quote({ quote }: { quote: ChatLine }) {
+  return (
+    <button
+      type="button"
+      onClick={(event) => scrollTo(event, quote.seq)}
+      className="mb-1 max-w-full truncate rounded-lg border-l-2 border-primary/60 bg-secondary px-2 py-1 text-left text-sm text-muted-foreground"
+    >
+      <span className="sr-only">{text.chat.quoted} </span>
+      {snippet(quote)}
+    </button>
+  );
+}
+
+function Bubble({
+  line,
+  onPick,
+}: {
+  line: ChatLine;
+  onPick: (() => void) | undefined;
+}) {
+  const mine = line.from === "me";
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a button next to it serves keyboards
+    <p
+      onClick={onPick}
+      className={cn(
+        "break-words whitespace-pre-wrap",
+        line.sticker
+          ? "text-6xl leading-none"
+          : [
+              "rounded-2xl px-4 py-2.5",
+              mine
+                ? "rounded-br-sm bg-primary text-primary-foreground"
+                : "rounded-bl-sm bg-stranger text-stranger-foreground",
+            ],
+        line.status === "pending" && "opacity-60",
+        onPick && "cursor-pointer",
+      )}
+    >
+      <span className="sr-only">
+        {mine ? text.chat.me : text.chat.stranger}:{" "}
+      </span>
+      {line.sticker ? (
+        <span role="img" aria-label={text.chat.sticker}>
+          {STICKER_EMOJI[line.sticker] ?? ""}
+        </span>
+      ) : (
+        line.text
+      )}
+      {line.status === "pending" && (
+        <span className="sr-only"> ({text.chat.pending})</span>
+      )}
+    </p>
+  );
+}
+
+/** The reactions to pick from, and the reply button. */
+function ReactionBar({
+  line,
+  onReact,
+  onReply,
+}: {
+  line: ChatLine;
+  onReact: (reaction: Reaction) => void;
+  onReply: (() => void) | undefined;
+}) {
+  return (
+    <fieldset
+      aria-label={text.chat.react}
+      className="m-0 mt-1 flex min-w-0 gap-1 rounded-full border bg-background p-1 shadow-sm"
+    >
+      {REACTIONS.map((reaction) => (
+        <button
+          key={reaction}
+          type="button"
+          aria-label={text.reactions[reaction]}
+          aria-pressed={line.reactions.me === reaction}
+          onClick={() => onReact(reaction)}
+          className={cn(
+            "flex size-9 items-center justify-center rounded-full text-xl",
+            line.reactions.me === reaction
+              ? "bg-primary/15"
+              : "hover:bg-secondary",
+          )}
+        >
+          {REACTION_EMOJI[reaction]}
+        </button>
+      ))}
+      {onReply && (
+        <button
+          type="button"
+          aria-label={text.chat.reply}
+          title={text.chat.reply}
+          onClick={onReply}
+          className="flex size-9 items-center justify-center rounded-full hover:bg-secondary"
+        >
+          <Reply className="size-5" />
+        </button>
+      )}
+    </fieldset>
+  );
+}
+
+function LineTime({
+  at,
+  now,
+  seen,
+}: {
+  at: number;
+  now: number;
+  seen: boolean;
+}) {
+  return (
+    <time
+      dateTime={new Date(at).toISOString()}
+      title={fullTime(at)}
+      className="px-1 pt-0.5 text-xs text-muted-foreground"
+    >
+      {relativeTime(at, now)}
+      {seen && ` · ${text.chat.seen}`}
+    </time>
   );
 }
 
