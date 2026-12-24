@@ -40,15 +40,16 @@ test("two people are matched and exchange messages", async () => {
   const [a, b] = await server.connectPair();
 
   a.send({ type: "message", id: "1", text: "Chào bạn 👋" });
-  expect(await a.next()).toEqual({ type: "sent", id: "1" });
+  expect(await a.next()).toEqual({ type: "sent", id: "1", seq: 1 });
   expect(await b.next()).toEqual({
     type: "message",
+    seq: 1,
     text: "Chào bạn 👋",
     at: expect.any(String),
   });
 
   b.send({ type: "message", id: "2", text: "Hi" });
-  expect(await b.next()).toEqual({ type: "sent", id: "2" });
+  expect(await b.next()).toEqual({ type: "sent", id: "2", seq: 2 });
   expect(await a.next()).toMatchObject({ type: "message", text: "Hi" });
 });
 
@@ -134,7 +135,7 @@ test("rejects malformed messages and keeps the connection", async () => {
   }
 
   a.send({ type: "message", id: "ok", text: "👋".repeat(1000) });
-  expect(await a.next()).toEqual({ type: "sent", id: "ok" });
+  expect(await a.next()).toEqual({ type: "sent", id: "ok", seq: 1 });
   expect(await b.next()).toMatchObject({ type: "message" });
 });
 
@@ -200,4 +201,49 @@ test("never logs message text or tokens", async () => {
   const log = server.logLines.join("");
   expect(log).not.toContain("very-private-text");
   expect(log).not.toContain(token);
+});
+
+test("stickers and reactions reach the partner", async () => {
+  const [a, b] = await server.connectPair();
+
+  a.send({ type: "sticker", id: "s1", sticker: "wave" });
+  expect(await a.next()).toEqual({ type: "sent", id: "s1", seq: 1 });
+  expect(await b.next()).toEqual({
+    type: "sticker",
+    seq: 1,
+    sticker: "wave",
+    at: expect.any(String),
+  });
+
+  b.send({ type: "react", seq: 1, reaction: "haha" });
+  expect(await a.next()).toEqual({
+    type: "reaction",
+    seq: 1,
+    reaction: "haha",
+  });
+  b.send({ type: "react", seq: 1, reaction: null });
+  expect(await a.next()).toEqual({ type: "reaction", seq: 1, reaction: null });
+});
+
+test("refuses unknown stickers, reactions and messages", async () => {
+  const [a] = await server.connectPair();
+
+  a.send({ type: "sticker", id: "s1", sticker: "dragon" });
+  expect(await a.next()).toEqual({
+    type: "error",
+    code: "invalid_message",
+    id: "s1",
+  });
+  for (const react of [
+    { seq: 1, reaction: "like" },
+    { seq: 0, reaction: "like" },
+    { seq: "1", reaction: "like" },
+  ]) {
+    a.send({ type: "react", ...react });
+    expect(await a.next()).toEqual({ type: "error", code: "invalid_message" });
+  }
+  a.send({ type: "message", id: "m", text: "hi" });
+  await a.next();
+  a.send({ type: "react", seq: 1, reaction: "smile" });
+  expect(await a.next()).toEqual({ type: "error", code: "invalid_message" });
 });

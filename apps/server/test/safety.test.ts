@@ -222,6 +222,36 @@ test("limits messages, searches and blocks for each person", async () => {
   expect(statuses).toEqual([...Array(10).fill(204), 429]);
 });
 
+test("stickers count as messages, reactions have their own limit, reports keep stickers", async () => {
+  const a = await server.person("192.0.2.1");
+  const b = await server.person("192.0.2.2");
+  const roomId = await match(a.client, b.client);
+  for (let i = 1; i <= 4; i++) {
+    a.client.send({ type: "message", id: `${i}`, text: "hi" });
+    expect(await a.client.next()).toMatchObject({ type: "sent" });
+  }
+  a.client.send({ type: "sticker", id: "5", sticker: "wave" });
+  expect(await a.client.next()).toMatchObject({ type: "sent", seq: 5 });
+  a.client.send({ type: "sticker", id: "6", sticker: "wave" });
+  const limited = { type: "error", code: "rate_limited" };
+  expect(await a.client.next()).toEqual({ ...limited, id: "6" });
+
+  for (let i = 1; i <= 20; i++) {
+    a.client.send({ type: "react", seq: 1, reaction: "like" });
+  }
+  a.client.send({ type: "react", seq: 1, reaction: "love" });
+  expect(await a.client.next()).toEqual(limited);
+
+  const response = await server.post("/api/reports", b.token, {
+    roomId,
+    reason: "spam",
+  });
+  expect(response.statusCode).toBe(204);
+  const [saved] = await store.listReports(1);
+  expect(saved?.lines.at(-1)).toMatchObject({ text: "[sticker:wave]" });
+  expect(JSON.stringify(saved)).not.toContain("like");
+});
+
 test("limits sessions and connections for each address", async () => {
   const create = async (ip: string) => {
     const response = await server.app.inject({

@@ -1,11 +1,18 @@
-import { MAX_TEXT_LENGTH } from "@strangr/server/protocol";
-import { SendHorizontal } from "lucide-react";
+import {
+  MAX_TEXT_LENGTH,
+  REACTIONS,
+  type Reaction,
+  STICKERS,
+  type Sticker,
+} from "@strangr/server/protocol";
+import { SendHorizontal, Smile } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Textarea } from "@/components/ui/textarea.tsx";
 import { cn } from "@/lib/utils.ts";
 import type { Chat, ChatLine, ChatState } from "../chat.ts";
 import { AVATAR_EMOJI } from "../profile.ts";
+import { REACTION_EMOJI, STICKER_EMOJI } from "../stickers.ts";
 import { text } from "../vi.ts";
 import { ChatMenu } from "./chat-menu.tsx";
 
@@ -37,6 +44,11 @@ export function ChatScreen({ chat, state }: { chat: Chat; state: ChatState }) {
         lines={state.lines}
         endReason={state.endReason}
         partner={partner}
+        onReact={
+          state.phase === "chatting"
+            ? (lineId, reaction) => chat.react(lineId, reaction)
+            : undefined
+        }
       />
       <footer className="border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {state.phase === "ended" ? (
@@ -50,6 +62,7 @@ export function ChatScreen({ chat, state }: { chat: Chat; state: ChatState }) {
         ) : (
           <Composer
             onSend={(message) => chat.send(message)}
+            onSticker={(sticker) => chat.sendSticker(sticker)}
             onSkip={() => chat.skip()}
           />
         )}
@@ -62,8 +75,13 @@ function Lines({
   lines,
   endReason,
   partner,
-}: Pick<ChatState, "lines" | "endReason" | "partner">) {
+  onReact,
+}: Pick<ChatState, "lines" | "endReason" | "partner"> & {
+  /** Missing once the chat has ended. */
+  onReact: ((lineId: string, reaction: Reaction) => void) | undefined;
+}) {
   const bottom = useRef<HTMLDivElement>(null);
+  const [picking, setPicking] = useState<string | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new content
   useEffect(() => {
@@ -85,7 +103,20 @@ function Lines({
         </Notice>
       )}
       {lines.map((line) => (
-        <Line key={line.id} line={line} />
+        <Line
+          key={line.id}
+          line={line}
+          picking={picking === line.id}
+          onPick={
+            onReact && line.seq !== undefined
+              ? () => setPicking(picking === line.id ? null : line.id)
+              : undefined
+          }
+          onReact={(reaction) => {
+            onReact?.(line.id, reaction);
+            setPicking(null);
+          }}
+        />
       ))}
       {endReason && <Notice>{text.chat.ended[endReason]}</Notice>}
       <div ref={bottom} />
@@ -99,31 +130,99 @@ function Notice({ children }: { children: string }) {
   );
 }
 
-function Line({ line }: { line: ChatLine }) {
+function Line({
+  line,
+  picking,
+  onPick,
+  onReact,
+}: {
+  line: ChatLine;
+  picking: boolean;
+  onPick: (() => void) | undefined;
+  onReact: (reaction: Reaction) => void;
+}) {
   const mine = line.from === "me";
+  const reactions = Object.values(line.reactions);
   return (
-    <div className={cn("flex max-w-[80%] flex-col", mine && "self-end")}>
+    <div
+      className={cn(
+        "flex max-w-[80%] flex-col",
+        mine ? "items-end self-end" : "items-start",
+      )}
+    >
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button below serves keyboards */}
       <p
+        onClick={onPick}
         className={cn(
-          "rounded-2xl px-4 py-2.5 break-words whitespace-pre-wrap",
-          mine
-            ? "rounded-br-sm bg-primary text-primary-foreground"
-            : "self-start rounded-bl-sm bg-stranger text-stranger-foreground",
+          "break-words whitespace-pre-wrap",
+          line.sticker
+            ? "text-6xl leading-none"
+            : [
+                "rounded-2xl px-4 py-2.5",
+                mine
+                  ? "rounded-br-sm bg-primary text-primary-foreground"
+                  : "rounded-bl-sm bg-stranger text-stranger-foreground",
+              ],
           line.status === "pending" && "opacity-60",
+          onPick && "cursor-pointer",
         )}
       >
         <span className="sr-only">
           {mine ? text.chat.me : text.chat.stranger}:{" "}
         </span>
-        {line.text}
+        {line.sticker ? (
+          <span role="img" aria-label={text.chat.sticker}>
+            {STICKER_EMOJI[line.sticker] ?? ""}
+          </span>
+        ) : (
+          line.text
+        )}
         {line.status === "pending" && (
           <span className="sr-only"> ({text.chat.pending})</span>
         )}
       </p>
-      {line.status === "failed" && (
-        <p className="self-end pt-1 text-sm text-destructive">
-          {text.chat.failed}
+      {reactions.length > 0 && (
+        <p className="-mt-1 rounded-full border bg-background px-1.5 text-sm">
+          <span className="sr-only">{text.chat.reactions}: </span>
+          {reactions.map((reaction) => REACTION_EMOJI[reaction]).join(" ")}
         </p>
+      )}
+      {onPick && (
+        <button
+          type="button"
+          className="sr-only focus:not-sr-only focus:text-sm"
+          aria-expanded={picking}
+          onClick={onPick}
+        >
+          {text.chat.react}
+        </button>
+      )}
+      {picking && (
+        <fieldset
+          aria-label={text.chat.react}
+          className="m-0 mt-1 flex min-w-0 gap-1 rounded-full border bg-background p-1 shadow-sm"
+        >
+          {REACTIONS.map((reaction) => (
+            <button
+              key={reaction}
+              type="button"
+              aria-label={text.reactions[reaction]}
+              aria-pressed={line.reactions.me === reaction}
+              onClick={() => onReact(reaction)}
+              className={cn(
+                "flex size-9 items-center justify-center rounded-full text-xl",
+                line.reactions.me === reaction
+                  ? "bg-primary/15"
+                  : "hover:bg-secondary",
+              )}
+            >
+              {REACTION_EMOJI[reaction]}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      {line.status === "failed" && (
+        <p className="pt-1 text-sm text-destructive">{text.chat.failed}</p>
       )}
     </div>
   );
@@ -131,12 +230,15 @@ function Line({ line }: { line: ChatLine }) {
 
 function Composer({
   onSend,
+  onSticker,
   onSkip,
 }: {
   onSend: (text: string) => void;
+  onSticker: (sticker: Sticker) => void;
   onSkip: () => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [stickers, setStickers] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
 
   function submit(): void {
@@ -156,37 +258,70 @@ function Composer({
   }
 
   return (
-    <form
-      className="flex items-end gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
-      <SkipButton onSkip={onSkip} />
-      <Textarea
-        ref={input}
-        autoFocus
-        rows={1}
-        enterKeyHint="send"
-        className="max-h-32 min-h-11 flex-1 resize-none md:text-base"
-        aria-label={text.chat.placeholder}
-        placeholder={text.chat.placeholder}
-        maxLength={MAX_TEXT_LENGTH}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <Button
-        type="submit"
-        size="icon"
-        className="size-11"
-        aria-label={text.chat.send}
-        disabled={!draft.trim()}
+    <>
+      {stickers && (
+        <fieldset
+          aria-label={text.chat.stickers}
+          className="m-0 mb-3 grid min-w-0 grid-cols-8 gap-1 border-0 p-0"
+        >
+          {STICKERS.map((sticker) => (
+            <button
+              key={sticker}
+              type="button"
+              className="flex aspect-square items-center justify-center rounded-md text-2xl hover:bg-secondary"
+              onClick={() => {
+                onSticker(sticker);
+                setStickers(false);
+              }}
+            >
+              {STICKER_EMOJI[sticker]}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      <form
+        className="flex items-end gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
       >
-        <SendHorizontal className="size-5" />
-      </Button>
-    </form>
+        <SkipButton onSkip={onSkip} />
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="size-10 shrink-0 self-center"
+          aria-label={text.chat.stickers}
+          aria-expanded={stickers}
+          onClick={() => setStickers(!stickers)}
+        >
+          <Smile className="size-6" />
+        </Button>
+        <Textarea
+          ref={input}
+          autoFocus
+          rows={1}
+          enterKeyHint="send"
+          className="max-h-32 min-h-11 min-w-0 flex-1 resize-none px-2.5 md:text-base"
+          aria-label={text.chat.placeholder}
+          placeholder={text.chat.placeholder}
+          maxLength={MAX_TEXT_LENGTH}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <Button
+          type="submit"
+          size="icon"
+          className="size-11"
+          aria-label={text.chat.send}
+          disabled={!draft.trim()}
+        >
+          <SendHorizontal className="size-5" />
+        </Button>
+      </form>
+    </>
   );
 }
 
@@ -206,7 +341,7 @@ function SkipButton({ onSkip }: { onSkip: () => void }) {
     <Button
       type="button"
       variant={confirming ? "destructive" : "secondary"}
-      className="h-11 shrink-0"
+      className="h-11 shrink-0 px-3"
       onClick={() => (confirming ? onSkip() : setConfirming(true))}
     >
       {confirming ? text.chat.skipConfirm : text.chat.skip}

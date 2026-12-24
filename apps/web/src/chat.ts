@@ -2,8 +2,10 @@ import type {
   ClientMessage,
   EndReason,
   Partner,
+  Reaction,
   ReportReason,
   ServerMessage,
+  Sticker,
 } from "@strangr/server/protocol";
 import type { SafetyApi } from "./api.ts";
 import type { CloseCause, Connect, Connection } from "./connection.ts";
@@ -15,9 +17,13 @@ const LIMITED_RETRY_MS = 5_000;
 
 export interface ChatLine {
   id: string;
+  /** The number the server gave it, once known; reactions refer to it. */
+  seq?: number;
   from: "me" | "stranger";
   text: string;
+  sticker?: Sticker;
   status: "pending" | "sent" | "failed";
+  reactions: { me?: Reaction; stranger?: Reaction };
 }
 
 export interface ChatState {
@@ -98,9 +104,33 @@ export class Chat {
 
   send(text: string): void {
     if (this.#state.phase !== "chatting") return;
-    const line = this.#addLine("me", text, "pending");
+    const line = this.#addLine({ from: "me", text, status: "pending" });
+    this.#deliver(line, { type: "message", id: line.id, text });
+  }
+
+  sendSticker(sticker: Sticker): void {
+    if (this.#state.phase !== "chatting") return;
+    const line = this.#addLine({
+      from: "me",
+      text: "",
+      sticker,
+      status: "pending",
+    });
+    this.#deliver(line, { type: "sticker", id: line.id, sticker });
+  }
+
+  /** Sets, replaces or, with the same reaction again, removes mine. */
+  react(lineId: string, reaction: Reaction): void {
+    const line = this.#state.lines.find(({ id }) => id === lineId);
+    if (this.#state.phase !== "chatting" || line?.seq === undefined) return;
+    const next = line.reactions.me === reaction ? null : reaction;
+    this.#connection?.send({ type: "react", seq: line.seq, reaction: next });
+    this.#setReaction(line.seq, "me", next);
+  }
+
+  #deliver(line: ChatLine, message: ClientMessage): void {
     const connection = this.#connection;
-    connection?.send({ type: "message", id: line.id, text });
+    connection?.send(message);
 
     // Browsers can take minutes to notice a dead connection. A missing
     // acknowledgement shows it much sooner.
@@ -202,11 +232,38 @@ export class Chat {
         break;
       case "message":
         if (phase === "chatting") {
-          this.#addLine("stranger", message.text, "sent");
+          this.#addLine({
+            from: "stranger",
+            seq: message.seq,
+            text: message.text,
+            status: "sent",
+          });
+        }
+        break;
+      case "sticker":
+        if (phase === "chatting") {
+          this.#addLine({
+            from: "stranger",
+            seq: message.seq,
+            text: "",
+            sticker: message.sticker,
+            status: "sent",
+          });
+        }
+        break;
+      case "reaction":
+        if (phase === "chatting") {
+          this.#setReaction(message.seq, "stranger", message.reaction);
         }
         break;
       case "sent":
-        this.#setStatus(message.id, "sent");
+        this.#update({
+          lines: this.#state.lines.map((line) =>
+            line.id === message.id
+              ? { ...line, status: "sent", seq: message.seq }
+              : line,
+          ),
+        });
         break;
       case "error":
         if (message.id !== undefined) {
@@ -238,13 +295,9 @@ export class Chat {
     });
   }
 
-  #addLine(
-    from: ChatLine["from"],
-    text: string,
-    status: ChatLine["status"],
-  ): ChatLine {
+  #addLine(fields: Omit<ChatLine, "id" | "reactions">): ChatLine {
     this.#lineCount += 1;
-    const line = { id: String(this.#lineCount), from, text, status };
+    const line = { ...fields, id: String(this.#lineCount), reactions: {} };
     this.#update({ lines: [...this.#state.lines, line] });
     return line;
   }
@@ -254,6 +307,23 @@ export class Chat {
       lines: this.#state.lines.map((line) =>
         line.id === id ? { ...line, status } : line,
       ),
+    });
+  }
+
+  #setReaction(
+    seq: number,
+    who: "me" | "stranger",
+    reaction: Reaction | null,
+  ): void {
+    this.#update({
+      lines: this.#state.lines.map((line) => {
+        if (line.seq !== seq) return line;
+        const { [who]: _old, ...others } = line.reactions;
+        return {
+          ...line,
+          reactions: reaction ? { ...others, [who]: reaction } : others,
+        };
+      }),
     });
   }
 

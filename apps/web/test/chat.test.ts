@@ -62,7 +62,11 @@ test("a line stays pending until the server confirms or rejects it", () => {
   expect(statuses()).toEqual(["pending", "pending"]);
 
   const [first, second] = chat.getState().lines;
-  server().events.message({ type: "sent", id: first?.id as string });
+  server().events.message({
+    type: "sent",
+    id: first?.id as string,
+    seq: 1,
+  });
   server().events.message({
     type: "error",
     code: "invalid_state",
@@ -129,7 +133,12 @@ test("stops when another tab takes over", () => {
 test("ignores what still arrives from a room that was left", () => {
   startChatting("r1");
   chat.skip();
-  server().events.message({ type: "message", text: "late", at: "" });
+  server().events.message({
+    type: "message",
+    seq: 1,
+    text: "late",
+    at: "",
+  });
   server().events.message({ type: "matched", roomId: "r2" });
   server().events.message({ type: "ended", roomId: "r1", reason: "left" });
 
@@ -211,4 +220,40 @@ test("sends the profile with every search and keeps the partner", () => {
   chat.skip();
   server().events.message({ type: "matched", roomId: "r2" });
   expect(chat.getState().partner).toBeNull();
+});
+
+test("stickers and reactions follow the server's numbers", () => {
+  startChatting();
+  chat.sendSticker("wave");
+  const [mine] = chat.getState().lines;
+  expect(server().sent.at(-1)).toEqual({
+    type: "sticker",
+    id: mine?.id,
+    sticker: "wave",
+  });
+  // A line cannot get a reaction before the server numbered it.
+  chat.react(mine?.id as string, "like");
+  expect(server().sent.at(-1)?.type).toBe("sticker");
+
+  server().events.message({ type: "sent", id: mine?.id as string, seq: 1 });
+  server().events.message({ type: "message", seq: 2, text: "hi", at: "" });
+  const theirs = chat.getState().lines[1];
+  chat.react(theirs?.id as string, "haha");
+  expect(server().sent.at(-1)).toEqual({
+    type: "react",
+    seq: 2,
+    reaction: "haha",
+  });
+  chat.react(theirs?.id as string, "haha");
+  expect(server().sent.at(-1)).toEqual({
+    type: "react",
+    seq: 2,
+    reaction: null,
+  });
+
+  server().events.message({ type: "reaction", seq: 1, reaction: "love" });
+  const reactions = () => chat.getState().lines.map((line) => line.reactions);
+  expect(reactions()).toEqual([{ stranger: "love" }, {}]);
+  server().events.message({ type: "reaction", seq: 1, reaction: null });
+  expect(reactions()).toEqual([{}, {}]);
 });
