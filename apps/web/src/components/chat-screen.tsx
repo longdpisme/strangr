@@ -44,6 +44,8 @@ export function ChatScreen({ chat, state }: { chat: Chat; state: ChatState }) {
         lines={state.lines}
         endReason={state.endReason}
         partner={partner}
+        saving={state.saving}
+        partnerSaved={state.partnerSaved}
         onReact={
           state.phase === "chatting"
             ? (lineId, reaction) => chat.react(lineId, reaction)
@@ -75,8 +77,13 @@ function Lines({
   lines,
   endReason,
   partner,
+  saving,
+  partnerSaved,
   onReact,
-}: Pick<ChatState, "lines" | "endReason" | "partner"> & {
+}: Pick<
+  ChatState,
+  "lines" | "endReason" | "partner" | "saving" | "partnerSaved"
+> & {
   /** Missing once the chat has ended. */
   onReact: ((lineId: string, reaction: Reaction) => void) | undefined;
 }) {
@@ -102,6 +109,8 @@ function Lines({
             .join(", ")}`}
         </Notice>
       )}
+      {saving && <Notice>{text.chat.saving}</Notice>}
+      {partnerSaved && <Notice>{text.chat.partnerSaved}</Notice>}
       {lines.map((line) => (
         <Line
           key={line.id}
@@ -130,7 +139,7 @@ function Notice({ children }: { children: string }) {
   );
 }
 
-function Line({
+export function Line({
   line,
   picking,
   onPick,

@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Chat } from "./chat.ts";
 import { ChatScreen } from "./components/chat-screen.tsx";
 import { ProfileScreen } from "./components/profile-screen.tsx";
+import { SavedDrawer } from "./components/saved-drawer.tsx";
 import { StartScreen } from "./components/start-screen.tsx";
 import { WaitingScreen } from "./components/waiting-screen.tsx";
 import {
@@ -16,6 +17,7 @@ export function App({ chat }: { chat: Chat }) {
   const [search, setSearch] = useState(loadSearch);
   /** Where to go after the profile screen, when it is open. */
   const [editing, setEditing] = useState<"start" | "find" | null>(null);
+  const [savedOpen, setSavedOpen] = useState(false);
   useVisibleHeight();
 
   useEffect(() => {
@@ -40,8 +42,10 @@ export function App({ chat }: { chat: Chat }) {
           notice={state.notice}
           onFind={() => (search ? chat.find() : setEditing("find"))}
           onEditProfile={() => setEditing("start")}
+          onOpenSaved={() => setSavedOpen(true)}
         />
       )}
+      <SavedDrawer open={savedOpen} onOpenChange={setSavedOpen} />
       {state.phase === "waiting" && (
         <WaitingScreen
           online={state.online}

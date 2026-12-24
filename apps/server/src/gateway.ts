@@ -250,6 +250,15 @@ export class ChatGateway {
       case "react":
         this.#react(userId, socket, message);
         break;
+      case "saved": {
+        const partner = this.#matchmaker.partner(userId);
+        const roomId = this.#matchmaker.roomId(userId);
+        if (!partner || !roomId) sendError(socket, "invalid_state");
+        else if (this.rooms.markSaved(roomId, userId)) {
+          this.#sendTo(partner, { type: "partner_saved", roomId });
+        }
+        break;
+      }
       case "hello":
         sendError(socket, "invalid_state");
         break;

@@ -10,6 +10,7 @@ import type {
 import type { SafetyApi } from "./api.ts";
 import type { CloseCause, Connect, Connection } from "./connection.ts";
 import type { Search } from "./profile.ts";
+import type { ChatArchive } from "./saved-chats.ts";
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 const ACK_TIMEOUT_MS = 10_000;
@@ -24,6 +25,7 @@ export interface ChatLine {
   sticker?: Sticker;
   status: "pending" | "sent" | "failed";
   reactions: { me?: Reaction; stranger?: Reaction };
+  at: number;
 }
 
 export interface ChatState {
@@ -36,6 +38,10 @@ export interface ChatState {
   lines: ChatLine[];
   /** Who the user is talking to; null when their app sent no profile. */
   partner: Partner | null;
+  /** This device keeps a copy of the current chat. */
+  saving: boolean;
+  /** The other person said they keep a copy. */
+  partnerSaved: boolean;
   endReason: EndReason | "connection_lost" | "blocked" | "reported" | null;
 }
 
@@ -46,6 +52,8 @@ const INITIAL_STATE: ChatState = {
   notice: null,
   lines: [],
   partner: null,
+  saving: false,
+  partnerSaved: false,
   endReason: null,
 };
 
@@ -61,10 +69,17 @@ export class Chat {
   #failures = 0;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #search: Search | null = null;
+  readonly #archive: ChatArchive | null;
+  #startedAt = 0;
 
-  constructor(connect: Connect, safety: SafetyApi) {
+  constructor(
+    connect: Connect,
+    safety: SafetyApi,
+    archive: ChatArchive | null = null,
+  ) {
     this.#connect = connect;
     this.#safety = safety;
+    this.#archive = archive;
   }
 
   getState = (): ChatState => this.#state;
@@ -172,6 +187,8 @@ export class Chat {
       limited: false,
       notice: null,
       lines: [],
+      saving: false,
+      partnerSaved: false,
       endReason: null,
     });
   }
@@ -224,11 +241,15 @@ export class Chat {
       case "matched":
         if (phase === "start" || phase === "ended") break;
         this.#roomId = message.roomId;
+        this.#startedAt = Date.now();
         this.#update({
           phase: "chatting",
           lines: [],
           partner: message.partner ?? null,
+          saving: this.#archive?.enabled() === true,
+          partnerSaved: false,
         });
+        if (this.#state.saving) this.#connection?.send({ type: "saved" });
         break;
       case "message":
         if (phase === "chatting") {
@@ -254,6 +275,11 @@ export class Chat {
       case "reaction":
         if (phase === "chatting") {
           this.#setReaction(message.seq, "stranger", message.reaction);
+        }
+        break;
+      case "partner_saved":
+        if (phase === "chatting" && message.roomId === this.#roomId) {
+          this.#update({ partnerSaved: true });
         }
         break;
       case "sent":
@@ -295,9 +321,14 @@ export class Chat {
     });
   }
 
-  #addLine(fields: Omit<ChatLine, "id" | "reactions">): ChatLine {
+  #addLine(fields: Omit<ChatLine, "id" | "reactions" | "at">): ChatLine {
     this.#lineCount += 1;
-    const line = { ...fields, id: String(this.#lineCount), reactions: {} };
+    const line = {
+      ...fields,
+      id: String(this.#lineCount),
+      reactions: {},
+      at: Date.now(),
+    };
     this.#update({ lines: [...this.#state.lines, line] });
     return line;
   }
@@ -328,7 +359,27 @@ export class Chat {
   }
 
   #update(change: Partial<ChatState>): void {
+    const before = this.#state;
     this.#state = { ...this.#state, ...change };
+    // Save as the chat goes, so that closing the tab loses nothing.
+    const changed =
+      this.#state.lines !== before.lines || this.#state.phase !== before.phase;
+    const lines = this.#state.lines.filter(({ status }) => status === "sent");
+    if (this.#state.saving && this.#roomId && changed && lines.length > 0) {
+      this.#archive?.save({
+        id: this.#roomId,
+        partner: this.#state.partner,
+        startedAt: this.#startedAt,
+        endedAt: Date.now(),
+        lines: lines.map(({ from, text, sticker, reactions, at }) => ({
+          from,
+          text,
+          reactions,
+          at,
+          ...(sticker && { sticker }),
+        })),
+      });
+    }
     for (const listener of this.#listeners) listener();
   }
 }

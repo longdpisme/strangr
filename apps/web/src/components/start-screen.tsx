@@ -1,3 +1,4 @@
+import { Menu } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
@@ -11,10 +12,12 @@ export function StartScreen({
   notice,
   onFind,
   onEditProfile,
+  onOpenSaved,
 }: {
   notice: ChatState["notice"];
   onFind: () => void;
   onEditProfile: () => void;
+  onOpenSaved: () => void;
 }) {
   const [adult, setAdult] = useState(
     () => localStorage.getItem(AGE_KEY) === "true",
@@ -29,9 +32,19 @@ export function StartScreen({
     <div className="flex flex-1 flex-col overflow-y-auto p-6">
       <div className="flex items-center justify-between">
         <p className="font-semibold">strangr</p>
-        <Button variant="ghost" onClick={onEditProfile}>
-          {text.start.profile}
-        </Button>
+        <div className="flex">
+          <Button variant="ghost" onClick={onEditProfile}>
+            {text.start.profile}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={text.start.saved}
+            onClick={onOpenSaved}
+          >
+            <Menu className="size-5" />
+          </Button>
+        </div>
       </div>
       <div className="my-auto flex flex-col gap-6 py-8">
         <TwoCircles />

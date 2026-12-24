@@ -26,6 +26,8 @@ export interface LoggedRoom {
   lines: RoomLine[];
   /** Messages and stickers sent so far; each one's number is its `seq`. */
   count: number;
+  /** Who said they keep a copy of the room. */
+  savedBy: Set<string>;
 }
 
 /**
@@ -36,7 +38,13 @@ export class RoomLog {
   readonly #rooms = new Map<string, LoggedRoom>();
 
   open(id: string, members: [Member, Member]): void {
-    this.#rooms.set(id, { id, members, lines: [], count: 0 });
+    this.#rooms.set(id, {
+      id,
+      members,
+      lines: [],
+      count: 0,
+      savedBy: new Set(),
+    });
   }
 
   /** Logs a line and returns its `seq`, or 0 for an unknown room. */
@@ -47,6 +55,14 @@ export class RoomLog {
     if (room.lines.length > MAX_LINES) room.lines.shift();
     room.count += 1;
     return room.count;
+  }
+
+  /** Records that someone saves the room; false if they already had. */
+  markSaved(roomId: string, userId: string): boolean {
+    const savedBy = this.#rooms.get(roomId)?.savedBy;
+    if (!savedBy || savedBy.has(userId)) return false;
+    savedBy.add(userId);
+    return true;
   }
 
   /** Whether a line with this `seq` was sent in the room. */
