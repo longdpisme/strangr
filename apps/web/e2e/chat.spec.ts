@@ -160,11 +160,11 @@ test("profiles are remembered and shown to the partner", async ({
   await a.getByRole("button", { name: "fox" }).click();
   await a.getByLabel("Nickname").fill("Cáo nhỏ");
   await a.getByLabel("Slogan").fill("Thích đi phượt");
-  await a.getByLabel("Tuổi").fill("15");
+  await a.getByLabel("Tuổi", { exact: true }).fill("15");
   await a.getByRole("button", { name: "Du lịch" }).click();
   await a.getByRole("button", { name: "Tiếp tục" }).click();
   await expect(a.getByRole("alert")).toHaveText("Tuổi từ 18 đến 99.");
-  await a.getByLabel("Tuổi").fill("25");
+  await a.getByLabel("Tuổi", { exact: true }).fill("25");
   await a.getByRole("button", { name: "Tiếp tục" }).click();
   await expect(a.getByRole("status")).toHaveText("Đang tìm người lạ...");
 
@@ -188,6 +188,71 @@ test("profiles are remembered and shown to the partner", async ({
   );
   await b.close();
   await a.close();
+});
+
+/** Fills only gender and who to meet, then searches. */
+async function searchWith(page: Page, gender: string, meet: string) {
+  await page.getByLabel("Tôi đã đủ 18 tuổi").check();
+  await page.getByRole("button", { name: "Tìm người lạ" }).click();
+  await page
+    .getByRole("radiogroup", { name: "Giới tính" })
+    .getByRole("radio", { name: gender })
+    .click();
+  await page
+    .getByRole("radiogroup", { name: "Bạn muốn gặp" })
+    .getByRole("radio", { name: meet })
+    .click();
+  await page.getByRole("button", { name: "Tiếp tục" }).click();
+}
+
+test("gender is matched both ways and never relaxed", async ({ browser }) => {
+  const a = await openAs(browser);
+  await a.clock.install();
+  await a.reload();
+  await searchWith(a, "Nam", "Nữ");
+  await expect(a.getByRole("status")).toHaveText("Đang tìm người lạ...");
+
+  // Another man who wants anyone is not who a wants.
+  const b = await openAs(browser);
+  await searchWith(b, "Nam", "Tất cả");
+  await expect(b.getByRole("status")).toHaveText("Đang tìm người lạ...");
+  await a.clock.fastForward(31_000);
+  await expect(a.getByRole("status")).toHaveText("Đang tìm người lạ...");
+  await expect(a.getByText("Ít người phù hợp lúc này.")).toBeVisible();
+  await b.getByRole("button", { name: "Hủy" }).click();
+
+  const c = await openAs(browser);
+  await searchWith(c, "Nữ", "Nam");
+  await expect(a.getByLabel("Nhập tin nhắn")).toBeVisible();
+  await expect(c.getByLabel("Nhập tin nhắn")).toBeVisible();
+
+  // The choice stays on the start screen after a reload.
+  await a.reload();
+  await expect(
+    a
+      .getByRole("radiogroup", { name: "Muốn gặp" })
+      .getByRole("radio", { name: "Nữ" }),
+  ).toHaveAttribute("aria-checked", "true");
+  for (const page of [a, b, c]) await page.close();
+});
+
+test("meeting anyone from the waiting screen searches again", async ({
+  browser,
+}) => {
+  const a = await openAs(browser);
+  await a.clock.install();
+  await a.reload();
+  await searchWith(a, "Nam", "Nữ");
+  await expect(a.getByRole("status")).toHaveText("Đang tìm người lạ...");
+  await a.clock.fastForward(31_000);
+  await a.getByRole("button", { name: "Gặp tất cả" }).click();
+
+  const b = await openAs(browser);
+  await searchWith(b, "Không nói", "Tất cả");
+  await expect(a.getByLabel("Nhập tin nhắn")).toBeVisible();
+  await expect(b.getByLabel("Nhập tin nhắn")).toBeVisible();
+  await a.close();
+  await b.close();
 });
 
 test("stickers and reactions reach the other person", async ({ browser }) => {

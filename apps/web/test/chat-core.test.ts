@@ -204,3 +204,16 @@ test("tells what was read only when it grows, and keeps what the other read", ()
   state = run([read(4), read(2)], ctx, state).state;
   expect(state.screen).toMatchObject({ room: { readUpTo: 4 } });
 });
+
+test("searching again while waiting leaves the queue and sends the new search", () => {
+  const { state } = run(chatting.slice(0, 2));
+  const step = reduce(state, { type: "searchAgain" }, ctx);
+  expect(step.state.screen).toEqual(state.screen);
+  expect(step.commands).toEqual([
+    { type: "send", message: { type: "leave" } },
+    { type: "send", message: { type: "find" } },
+  ]);
+  // Offline, the search goes out once connected anyway.
+  const offline = run([{ type: "find" }]).state;
+  expect(reduce(offline, { type: "searchAgain" }, ctx).commands).toEqual([]);
+});

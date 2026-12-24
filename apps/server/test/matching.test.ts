@@ -103,4 +103,47 @@ describe("matching by preference", () => {
     expect(secondsToMatch(ANYONE, seeker())).toBe(20);
     expect(secondsToMatch(ANYONE, ANYONE)).toBe(0);
   });
+
+  describe("gender", () => {
+    const man = { gender: "male" } as const;
+    const woman = { gender: "female" } as const;
+
+    test("people who want each other's gender meet at once", () => {
+      expect(
+        secondsToMatch(
+          seeker(man, { meet: "female" }),
+          seeker({ ...woman, topics: ["music"] }, { meet: "male" }),
+        ),
+      ).toBe(0);
+      expect(
+        secondsToMatch(seeker(man, { meet: "female" }), seeker(woman)),
+      ).toBe(0);
+    });
+
+    test("never relaxes, even after a long wait", () => {
+      expect(secondsToMatch(seeker(man, { meet: "female" }), seeker(man))).toBe(
+        null,
+      );
+      // Both sides must agree.
+      expect(
+        secondsToMatch(
+          seeker(man, { meet: "female" }),
+          seeker(woman, { meet: "female" }),
+        ),
+      ).toBe(null);
+    });
+
+    test("someone who did not say only meets those who want anyone", () => {
+      expect(secondsToMatch(seeker(man, { meet: "female" }), seeker())).toBe(
+        null,
+      );
+      expect(secondsToMatch(seeker(man), seeker())).toBe(0);
+    });
+
+    test("an old client only meets those who want anyone", () => {
+      expect(secondsToMatch(ANYONE, seeker(woman, { meet: "male" }))).toBe(
+        null,
+      );
+    });
+  });
 });

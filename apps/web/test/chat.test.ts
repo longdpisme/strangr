@@ -215,7 +215,7 @@ test("sends the profile with every search and keeps the partner", () => {
       languages: ["vi" as const],
       topics: ["music" as const],
     },
-    prefs: { ageMin: 18, ageMax: 99, anyLanguage: false },
+    prefs: { ageMin: 18, ageMax: 99, anyLanguage: false, meet: "any" as const },
   };
   chat.setSearch(search);
   chat.find();

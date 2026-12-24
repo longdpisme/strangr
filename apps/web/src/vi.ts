@@ -12,6 +12,7 @@ export const text = {
     ],
     age: "Tôi đã đủ 18 tuổi",
     find: "Tìm người lạ",
+    meet: "Muốn gặp",
     profile: "Hồ sơ",
     saved: "Cuộc chat đã lưu",
     notice: {
@@ -27,6 +28,8 @@ export const text = {
     slow: "Đang khởi động server, có thể mất một phút...",
     limited: "Bạn tìm hơi nhanh. Chờ một chút nhé...",
     cancel: "Hủy",
+    few: "Ít người phù hợp lúc này.",
+    meetAnyone: "Gặp tất cả",
   },
   chat: {
     stranger: "Người lạ",
@@ -90,10 +93,16 @@ export const text = {
     failed:
       "Chưa gửi được. Báo cáo chỉ nhận trong 5 phút sau khi cuộc chat kết thúc.",
   },
+  meet: { any: "Tất cả", male: "Nam", female: "Nữ" },
   profile: {
     title: "Hồ sơ của bạn",
     intro:
-      "Chỉ lưu trên máy này. Người lạ thấy nickname, slogan, avatar và chủ đề chung, không thấy tuổi.",
+      "Chỉ lưu trên máy này. Người lạ thấy nickname, slogan, avatar và chủ đề chung, không thấy tuổi và giới tính.",
+    about: "Về bạn",
+    wants: "Bạn muốn gặp",
+    gender: "Giới tính",
+    genders: { male: "Nam", female: "Nữ", none: "Không nói" },
+    meetGender: "Giới tính",
     avatar: "Avatar",
     nickname: "Nickname",
     slogan: "Slogan",
@@ -102,12 +111,12 @@ export const text = {
     agePlaceholder: "Không bắt buộc",
     languages: "Ngôn ngữ",
     topics: "Chủ đề (tối đa 5)",
-    meet: "Muốn gặp người từ",
-    to: "đến",
+    ageRange: (min: number, max: number) => `Tuổi từ ${min} đến ${max}`,
+    ageMin: "Tuổi nhỏ nhất",
+    ageMax: "Tuổi lớn nhất",
     anyLanguage: "Ghép cả với người khác ngôn ngữ nếu chờ lâu",
     save: "Tiếp tục",
     ageError: "Tuổi từ 18 đến 99.",
-    rangeError: "Khoảng tuổi từ 18 đến 99, số đầu không lớn hơn số sau.",
   },
   saved: {
     title: "Cuộc chat đã lưu",

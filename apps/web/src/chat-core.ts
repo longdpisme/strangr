@@ -104,6 +104,8 @@ export type ChatEvent =
   | { type: "closed"; cause: CloseCause }
   | { type: "reconnect" }
   | { type: "findAgain" }
+  /** Searches again at once, with the search as it is now. */
+  | { type: "searchAgain" }
   | { type: "ackTimeout"; lineId: string; linkId: number };
 
 export type Command =
@@ -230,6 +232,11 @@ function next(state: ChatState, event: ChatEvent, ctx: Context): Step {
         : same(state);
     case "findAgain":
       return screen.phase === "waiting" ? done(state, find(ctx)) : same(state);
+    case "searchAgain":
+      // The server takes a new search only from someone who is not waiting.
+      return screen.phase === "waiting" && link.kind === "online"
+        ? done(state, [...send({ type: "leave" }), ...find(ctx)])
+        : same(state);
     case "server":
       return receive(state, event.message, ctx);
   }

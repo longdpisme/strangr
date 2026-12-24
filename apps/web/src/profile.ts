@@ -2,6 +2,7 @@ import {
   AVATARS,
   type Avatar,
   MAX_AGE,
+  type Meet,
   MIN_AGE,
   type Prefs,
   type Profile,
@@ -52,7 +53,12 @@ export function defaultSearch(): Search {
       languages: ["vi"],
       topics: [],
     },
-    prefs: { ageMin: MIN_AGE, ageMax: MAX_AGE, anyLanguage: false },
+    prefs: {
+      ageMin: MIN_AGE,
+      ageMax: MAX_AGE,
+      anyLanguage: false,
+      meet: "any",
+    },
   };
 }
 
@@ -61,10 +67,16 @@ export function loadSearch(): Search | null {
   try {
     const profile = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? "null");
     const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null");
-    return profile && prefs ? { profile, prefs } : null;
+    if (!profile || !prefs) return null;
+    // Choices added later get their defaults.
+    return { profile, prefs: { ...defaultSearch().prefs, ...prefs } };
   } catch {
     return null;
   }
+}
+
+export function withMeet(search: Search, meet: Meet): Search {
+  return { ...search, prefs: { ...search.prefs, meet } };
 }
 
 export function saveSearch({ profile, prefs }: Search): void {

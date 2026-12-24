@@ -209,6 +209,8 @@ function member({ user, seeker }: Waiting): Member {
 
 /** Whether `me`, at this level, is willing to meet `them`. */
 function accepts(me: Seeker, them: Seeker, level: number): boolean {
+  // Gender holds at every level (docs/decision-0006).
+  if (!meetsGender(me, them)) return false;
   // Apps without a profile take anyone; others meet them at level 3.
   if (me.kind === "anyone") return true;
   if (them.kind === "anyone") return level >= 3;
@@ -229,6 +231,11 @@ function accepts(me: Seeker, them: Seeker, level: number): boolean {
   const topicsFit =
     profile.topics.length === 0 || commonTopics(me, them).length > 0;
   return topicsFit || level >= 2;
+}
+
+function meetsGender(me: Seeker, them: Seeker): boolean {
+  if (me.kind === "anyone" || me.prefs.meet === "any") return true;
+  return them.kind === "profile" && them.profile.gender === me.prefs.meet;
 }
 
 export function commonTopics(a: Seeker, b: Seeker): Profile["topics"] {

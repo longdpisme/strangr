@@ -53,6 +53,8 @@ export class Chat {
   find = (): void => this.#dispatch({ type: "find" });
   skip = (): void => this.#dispatch({ type: "skip" });
   leave = (): void => this.#dispatch({ type: "leave" });
+  /** Use after the search changed while waiting. */
+  searchAgain = (): void => this.#dispatch({ type: "searchAgain" });
   /** `replyTo` is the `seq` of the line it answers. */
   send = (text: string, replyTo?: number): void =>
     this.#dispatch({ type: "send", text, replyTo });
