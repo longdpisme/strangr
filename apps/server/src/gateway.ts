@@ -210,6 +210,14 @@ export class ChatGateway {
         }
         this.#sendTo(next.partner.id, next.message);
         return;
+      case "typing":
+        // Not logged, so a report never contains it.
+        if (this.#limits.typing.take(userId)) {
+          this.#sendTo(next.partner.id, { type: "typing" });
+        }
+        return;
+      case "ignore":
+        return;
       case "saved":
         if (markSaved(next.room, userId)) {
           this.#sendTo(next.partner.id, {

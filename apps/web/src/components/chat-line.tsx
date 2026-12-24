@@ -2,6 +2,7 @@ import { REACTIONS, type Reaction } from "@strangr/server/protocol";
 import { cn } from "@/lib/utils.ts";
 import type { ChatLine } from "../chat.ts";
 import { REACTION_EMOJI, STICKER_EMOJI } from "../stickers.ts";
+import { fullTime, relativeTime } from "../time.ts";
 import { text } from "../vi.ts";
 
 /** One message or sticker, in a chat or in a saved copy. */
@@ -10,11 +11,14 @@ export function Line({
   picking,
   onPick,
   onReact,
+  now,
 }: {
   line: ChatLine;
   picking: boolean;
   onPick: (() => void) | undefined;
   onReact: (reaction: Reaction) => void;
+  /** Given for the last line of a group, which shows the time. */
+  now?: number | undefined;
 }) {
   const mine = line.from === "me";
   const reactions = Object.values(line.reactions);
@@ -98,6 +102,15 @@ export function Line({
       )}
       {line.status === "failed" && (
         <p className="pt-1 text-sm text-destructive">{text.chat.failed}</p>
+      )}
+      {now !== undefined && (
+        <time
+          dateTime={new Date(line.at).toISOString()}
+          title={fullTime(line.at)}
+          className="px-1 pt-0.5 text-xs text-muted-foreground"
+        >
+          {relativeTime(line.at, now)}
+        </time>
       )}
     </div>
   );

@@ -13,10 +13,13 @@ import { ConfirmButton } from "./confirm-button.tsx";
 
 export function Composer({
   onSend,
+  onTyping,
   onSticker,
   onSkip,
 }: {
   onSend: (text: string) => void;
+  /** Called on each change while there is text; the chat spaces them out. */
+  onTyping: () => void;
   onSticker: (sticker: Sticker) => void;
   onSkip: () => void;
 }) {
@@ -98,7 +101,10 @@ export function Composer({
           placeholder={text.chat.placeholder}
           maxLength={MAX_TEXT_LENGTH}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            if (event.target.value.trim()) onTyping();
+          }}
           onKeyDown={onKeyDown}
         />
         <Button

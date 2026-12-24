@@ -260,3 +260,18 @@ test("the partner hears once that the chat is being saved", async () => {
   expect(await b.next()).toEqual({ type: "partner_saved", roomId });
   await expectSilence(b);
 });
+
+test("typing reaches the partner, is dropped when too often, and needs no room", async () => {
+  const a = await server.connect();
+  a.send({ type: "typing" });
+  await expectSilence(a);
+
+  const b = await server.connect();
+  await match(a, b);
+  for (let i = 0; i < 25; i++) a.send({ type: "typing" });
+  for (let i = 0; i < 20; i++) {
+    expect(await b.next()).toEqual({ type: "typing" });
+  }
+  await expectSilence(b);
+  await expectSilence(a);
+});

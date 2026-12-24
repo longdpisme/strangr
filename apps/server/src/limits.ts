@@ -13,6 +13,8 @@ export const LIMITS = {
   /** Messages and stickers. */
   message: { count: 5, windowMs: 5 * SECOND_MS },
   react: { count: 20, windowMs: 10 * SECOND_MS },
+  /** Over this, `typing` is dropped without an error. */
+  typing: { count: 20, windowMs: MINUTE_MS },
   block: { count: 10, windowMs: HOUR_MS },
   report: { count: 10, windowMs: HOUR_MS },
 } as const;
@@ -30,6 +32,7 @@ export function createLimiters(): Limiters {
     find: make(LIMITS.find),
     message: make(LIMITS.message),
     react: make(LIMITS.react),
+    typing: make(LIMITS.typing),
     block: make(LIMITS.block),
     report: make(LIMITS.report),
   };

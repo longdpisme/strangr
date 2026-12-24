@@ -283,3 +283,31 @@ test("saved chats expire after 30 days and stop at 200", async ({ page }) => {
   await expect(page.getByRole("button", { name: /chat 200$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /cũ/ })).toHaveCount(0);
 });
+
+test("shows typing, times, and new messages in a hidden tab's title", async ({
+  browser,
+}) => {
+  const [a, b] = await openPair(browser);
+  await a.getByLabel("Nhập tin nhắn").pressSequentially("Ch");
+  await expect(b.getByRole("log")).toContainText("Người lạ đang gõ...");
+  await a.getByLabel("Nhập tin nhắn").press("Enter");
+  await expect(b.getByRole("log")).not.toContainText("đang gõ");
+  await expect(b.getByRole("log").locator("time")).toHaveText("Vừa xong");
+
+  const setHidden = (hidden: boolean) =>
+    b.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        value: hidden,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await setHidden(true);
+  await a.getByLabel("Nhập tin nhắn").fill("Còn đó không?");
+  await a.getByLabel("Nhập tin nhắn").press("Enter");
+  await expect(b).toHaveTitle(/^\(1\) strangr/);
+  await setHidden(false);
+  await expect(b).toHaveTitle(/^strangr/);
+  await a.close();
+  await b.close();
+});

@@ -51,6 +51,8 @@ export const text = {
     pending: "Đang gửi",
     failed: "Chưa gửi được",
     findNext: "Tìm người mới",
+    typing: (name: string) => `${name} đang gõ...`,
+    sound: "Âm thanh tin mới",
     ended: {
       left: "Người lạ đã rời đi.",
       disconnected: "Người lạ bị mất kết nối.",
@@ -59,6 +61,11 @@ export const text = {
       reported:
         "Đã gửi báo cáo và chặn người này. Cảm ơn bạn đã giúp giữ an toàn.",
     },
+  },
+  time: {
+    justNow: "Vừa xong",
+    minutes: (count: number) => `${count} phút`,
+    yesterday: (clock: string) => `Hôm qua ${clock}`,
   },
   report: {
     open: "Báo cáo",

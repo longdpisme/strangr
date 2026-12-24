@@ -9,7 +9,7 @@ Người dùng mở trang web, xác nhận đủ 18 tuổi, bấm "Tìm người
 - Chặn hoặc báo cáo đối phương, kể cả trong 5 phút sau khi cuộc chat kết thúc.
 - Giao diện tiếng Việt, dùng tốt trên điện thoại. **Đây là giả định** vì chưa chốt Việt Nam hay toàn cầu; chuỗi hiển thị nằm riêng một file để thêm tiếng Anh sau.
 
-Không làm trong MVP: ảnh, trạng thái "đang gõ", lọc theo sở thích, số người online, nối lại cuộc chat cũ sau khi mất mạng, trang quản trị.
+Không làm trong MVP: ảnh, lọc theo sở thích, số người online, nối lại cuộc chat cũ sau khi mất mạng, trang quản trị.
 
 ## Design
 
@@ -114,6 +114,7 @@ stateDiagram-v2
 | Kết nối cùng lúc | 20 mỗi IP |
 | Tin nhắn và sticker | 5 mỗi 5 giây |
 | Thả cảm xúc | 20 lần mỗi 10 giây |
+| Báo đang gõ | 20 lần/phút, quá thì bỏ qua |
 | `find` và `skip` | 20 lần/phút |
 | Chặn và báo cáo | 10 lần/giờ mỗi loại |
 | Kích thước một thông điệp | 8 KB |
