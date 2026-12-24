@@ -21,7 +21,8 @@ import {
 } from "../saved-chats.ts";
 import { STICKER_EMOJI } from "../stickers.ts";
 import { text } from "../vi.ts";
-import { Line } from "./chat-screen.tsx";
+import { Line } from "./chat-line.tsx";
+import { ConfirmButton } from "./confirm-button.tsx";
 
 export function SavedDrawer({
   open,
@@ -34,7 +35,6 @@ export function SavedDrawer({
   const [chats, setChats] = useState<SavedChat[]>([]);
   const [reading, setReading] = useState<SavedChat | null>(null);
   const [selected, setSelected] = useState<Set<string> | null>(null);
-  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -55,19 +55,13 @@ export function SavedDrawer({
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setSelected(next);
-    setConfirming(false);
   }
 
   async function remove(): Promise<void> {
     if (!selected || selected.size === 0) return;
-    if (!confirming) {
-      setConfirming(true);
-      return;
-    }
     await deleteChats([...selected]);
     setChats(chats.filter(({ id }) => !selected.has(id)));
     setSelected(null);
-    setConfirming(false);
   }
 
   return (
@@ -110,7 +104,6 @@ export function SavedDrawer({
                     variant="ghost"
                     onClick={() => {
                       setSelected(selected ? null : new Set());
-                      setConfirming(false);
                     }}
                   >
                     {selected ? text.saved.done : text.saved.select}
@@ -136,21 +129,20 @@ export function SavedDrawer({
                       className="h-11 flex-1"
                       onClick={() => {
                         setSelected(new Set(chats.map(({ id }) => id)));
-                        setConfirming(false);
                       }}
                     >
                       {text.saved.selectAll}
                     </Button>
-                    <Button
+                    <ConfirmButton
+                      // A new selection asks again.
+                      key={[...selected].join()}
                       variant="destructive"
                       className="h-11 flex-1"
                       disabled={selected.size === 0}
-                      onClick={remove}
-                    >
-                      {confirming
-                        ? text.saved.confirm
-                        : text.saved.delete(selected.size)}
-                    </Button>
+                      label={text.saved.delete(selected.size)}
+                      confirmLabel={text.saved.confirm}
+                      onConfirm={remove}
+                    />
                   </div>
                 )}
               </>
