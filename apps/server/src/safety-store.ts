@@ -1,6 +1,6 @@
 import { type Client, createClient, type Row } from "@libsql/client";
 import type { ReportReason } from "./protocol.ts";
-import type { Shown } from "./room-log.ts";
+import type { Shown } from "./room.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Sessions last 30 days too, so older blocks no longer match anyone. */

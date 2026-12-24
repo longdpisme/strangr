@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { normalizeIp } from "../src/client-ip.ts";
 import { RateLimiter } from "../src/rate-limiter.ts";
-import { RoomLog } from "../src/room-log.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -31,18 +30,4 @@ test("the rate limit slides and is separate for each key", () => {
   vi.advanceTimersByTime(400);
   expect(limiter.take("a")).toBe(true);
   expect(limiter.take("a")).toBe(false);
-});
-
-test("forgets a room 5 minutes after it ends", () => {
-  const rooms = new RoomLog();
-  rooms.open("r", [
-    { id: "a", ipHash: "1" },
-    { id: "b", ipHash: "2" },
-  ]);
-  vi.advanceTimersByTime(60 * 60_000);
-  rooms.end("r");
-  vi.advanceTimersByTime(5 * 60_000 - 1);
-  expect(rooms.find("r", "a")).not.toBeNull();
-  vi.advanceTimersByTime(1);
-  expect(rooms.find("r", "a")).toBeNull();
 });

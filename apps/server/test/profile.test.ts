@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { runAdmin } from "../src/admin.ts";
-import { MemoryMatchmaker, type Seeker } from "../src/matchmaker.ts";
+import { ANYONE, MemoryMatchmaker, type Seeker } from "../src/matchmaker.ts";
 import { type Profile, parseClientMessage } from "../src/protocol.ts";
+import { sides } from "../src/room.ts";
 import { LibsqlSafetyStore } from "../src/safety-store.ts";
 import { TestServer } from "./server.ts";
 
@@ -108,8 +109,23 @@ describe("matching by preference", () => {
     vi.useRealTimers();
   });
 
+  function find(id: string, seeker: Seeker = ANYONE): void {
+    matchmaker.find({ id, ipHash: `ip-${id}` }, seeker);
+  }
+
+  function state(id: string): string {
+    return matchmaker.state(id).kind;
+  }
+
+  function partner(id: string): string | undefined {
+    const current = matchmaker.state(id);
+    if (current.kind !== "chatting") return undefined;
+    return sides(current.room, id)?.partner.id;
+  }
+
   function seeker(changes: Partial<Profile> = {}, prefChanges = {}): Seeker {
     return {
+      kind: "profile",
       profile: { ...profile, ...changes },
       prefs: { ...prefs, ...prefChanges },
     };
@@ -119,10 +135,10 @@ describe("matching by preference", () => {
   function secondsToMatch(a: Seeker, b: Seeker): number | null {
     matchmaker.close();
     matchmaker = new MemoryMatchmaker(events, () => false);
-    matchmaker.find("a", a);
-    matchmaker.find("b", b);
+    find("a", a);
+    find("b", b);
     for (let second = 0; second <= 60; second++) {
-      if (matchmaker.partner("a") === "b") return second;
+      if (partner("a") === "b") return second;
       vi.advanceTimersByTime(1_000);
     }
     return null;
@@ -169,27 +185,27 @@ describe("matching by preference", () => {
   });
 
   test("prefers the person with the most topics in common", () => {
-    matchmaker.find("one", seeker({ topics: ["music"] }));
-    matchmaker.find(
+    find("one", seeker({ topics: ["music"] }));
+    find(
       "two",
       seeker({ topics: ["music", "movies"] }, { ageMin: 50, ageMax: 60 }),
     );
     // "one" and "two" did not fit each other: "two" wants someone older.
-    expect(matchmaker.state("one")).toBe("waiting");
-    matchmaker.find("me", seeker());
-    expect(matchmaker.partner("me")).toBe("one");
+    expect(state("one")).toBe("waiting");
+    find("me", seeker());
+    expect(partner("me")).toBe("one");
 
     matchmaker.leave("me", "left");
     vi.advanceTimersByTime(30_000);
-    matchmaker.find("three", seeker({ topics: ["music"] }));
-    matchmaker.find("four", seeker({ topics: ["music", "movies"] }));
-    matchmaker.find("you", seeker());
-    expect(matchmaker.partner("you")).toBe("four");
+    find("three", seeker({ topics: ["music"] }));
+    find("four", seeker({ topics: ["music", "movies"] }));
+    find("you", seeker());
+    expect(partner("you")).toBe("four");
   });
 
   test("an old client without a profile meets others from level 3", () => {
-    expect(secondsToMatch({}, seeker())).toBe(20);
-    expect(secondsToMatch({}, {})).toBe(0);
+    expect(secondsToMatch(ANYONE, seeker())).toBe(20);
+    expect(secondsToMatch(ANYONE, ANYONE)).toBe(0);
   });
 });
 

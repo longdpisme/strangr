@@ -1,5 +1,5 @@
 import type { ReportReason } from "./protocol.ts";
-import type { LoggedRoom, Member } from "./room-log.ts";
+import type { Member, Room } from "./room.ts";
 import type { Ban, SafetyStore } from "./safety-store.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -77,7 +77,7 @@ export class Safety {
   }
 
   async report(
-    room: LoggedRoom,
+    room: Room,
     reporter: Member,
     reported: Member,
     reason: ReportReason,

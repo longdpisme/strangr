@@ -199,7 +199,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (!userId) {
       throw new ApiError(401, "unauthorized", "Missing or invalid token");
     }
-    const found = gateway.rooms.find(roomId, userId);
+    const found = gateway.recentRoom(roomId, userId);
     if (!found) {
       throw new ApiError(404, "room_not_found", "Room not found");
     }
