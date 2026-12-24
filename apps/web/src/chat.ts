@@ -1,10 +1,13 @@
 import type {
+  ClientMessage,
   EndReason,
+  Partner,
   ReportReason,
   ServerMessage,
 } from "@strangr/server/protocol";
 import type { SafetyApi } from "./api.ts";
 import type { CloseCause, Connect, Connection } from "./connection.ts";
+import type { Search } from "./profile.ts";
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 const ACK_TIMEOUT_MS = 10_000;
@@ -25,6 +28,8 @@ export interface ChatState {
   /** Why the user is back on the start screen, if they did not choose to. */
   notice: Exclude<CloseCause, "lost"> | null;
   lines: ChatLine[];
+  /** Who the user is talking to; null when their app sent no profile. */
+  partner: Partner | null;
   endReason: EndReason | "connection_lost" | "blocked" | "reported" | null;
 }
 
@@ -34,6 +39,7 @@ const INITIAL_STATE: ChatState = {
   limited: false,
   notice: null,
   lines: [],
+  partner: null,
   endReason: null,
 };
 
@@ -48,6 +54,7 @@ export class Chat {
   #lineCount = 0;
   #failures = 0;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
+  #search: Search | null = null;
 
   constructor(connect: Connect, safety: SafetyApi) {
     this.#connect = connect;
@@ -61,12 +68,17 @@ export class Chat {
     return () => this.#listeners.delete(listener);
   };
 
+  /** Sent with every search from now on (docs/spec-profile.md). */
+  setSearch(search: Search): void {
+    this.#search = search;
+  }
+
   find(): void {
     if (this.#state.phase === "waiting" || this.#state.phase === "chatting") {
       return;
     }
     this.#startWaiting();
-    if (this.#state.online) this.#connection?.send({ type: "find" });
+    if (this.#state.online) this.#sendFind();
     else this.#open();
   }
 
@@ -118,6 +130,11 @@ export class Chat {
     this.#connection?.close();
   }
 
+  #sendFind(): void {
+    const message: ClientMessage = { type: "find", ...this.#search };
+    this.#connection?.send(message);
+  }
+
   #startWaiting(): void {
     this.#roomId = null;
     this.#update({
@@ -166,7 +183,7 @@ export class Chat {
       case "ready":
         this.#failures = 0;
         this.#update({ online: true });
-        if (phase === "waiting") this.#connection?.send({ type: "find" });
+        if (phase === "waiting") this.#sendFind();
         break;
       case "waiting":
         // Replies to an earlier search can arrive late, after the user has
@@ -177,7 +194,11 @@ export class Chat {
       case "matched":
         if (phase === "start" || phase === "ended") break;
         this.#roomId = message.roomId;
-        this.#update({ phase: "chatting", lines: [] });
+        this.#update({
+          phase: "chatting",
+          lines: [],
+          partner: message.partner ?? null,
+        });
         break;
       case "message":
         if (phase === "chatting") {
@@ -194,7 +215,7 @@ export class Chat {
           this.#update({ limited: true });
           clearTimeout(this.#retryTimer);
           this.#retryTimer = setTimeout(
-            () => this.#connection?.send({ type: "find" }),
+            () => this.#sendFind(),
             LIMITED_RETRY_MS,
           );
         }

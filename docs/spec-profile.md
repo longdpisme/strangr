@@ -47,6 +47,7 @@
 { "type": "matched", "roomId": "…", "partner": { "nickname": "Cáo", "slogan": "", "avatar": "fox", "commonTopics": ["music"] } }
 ```
 
+- Không có `partner` khi người kia dùng client cũ, không gửi hồ sơ. Client hiện "Người lạ".
 - Server giữ hồ sơ trong bộ nhớ khi người dùng đang chờ hoặc đang chat, rồi bỏ đi.
 
 ### Ghép cặp
@@ -60,7 +61,7 @@ Mỗi người đang chờ có một mức, tăng theo thời gian chờ:
 | 3 | 20 | Chung ngôn ngữ |
 | 4 | 30 | Bất kỳ ai, chỉ khi bật `anyLanguage` |
 
-- Hai người được ghép khi mỗi bên thỏa điều kiện ở mức hiện tại **của chính mình**. Người chưa khai tuổi chỉ thỏa điều kiện tuổi từ mức 3.
+- Hai người được ghép khi mỗi bên thỏa điều kiện ở mức hiện tại **của chính mình**. Người chưa khai tuổi chỉ thỏa điều kiện tuổi từ mức 3, trừ khi người kia để khoảng tuổi đầy đủ 18 đến 99 (không có yêu cầu về tuổi).
 - Người không chọn chủ đề nào thì bỏ qua điều kiện chủ đề của chính mình (bắt đầu từ mức 2).
 - Trong số người hợp lệ, chọn ngẫu nhiên một người có nhiều chủ đề chung nhất.
 - Giữ nguyên các luật của [spec-chat](spec-chat.md#ghép-cặp): không ghép người đã chặn nhau, không ghép lại người vừa chat trong 30 giây.

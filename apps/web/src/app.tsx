@@ -1,17 +1,46 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Chat } from "./chat.ts";
 import { ChatScreen } from "./components/chat-screen.tsx";
+import { ProfileScreen } from "./components/profile-screen.tsx";
 import { StartScreen } from "./components/start-screen.tsx";
 import { WaitingScreen } from "./components/waiting-screen.tsx";
+import {
+  defaultSearch,
+  loadSearch,
+  type Search,
+  saveSearch,
+} from "./profile.ts";
 
 export function App({ chat }: { chat: Chat }) {
   const state = useSyncExternalStore(chat.subscribe, chat.getState);
+  const [search, setSearch] = useState(loadSearch);
+  /** Where to go after the profile screen, when it is open. */
+  const [editing, setEditing] = useState<"start" | "find" | null>(null);
   useVisibleHeight();
+
+  useEffect(() => {
+    if (search) chat.setSearch(search);
+  }, [chat, search]);
+
+  function save(saved: Search): void {
+    saveSearch(saved);
+    setSearch(saved);
+    chat.setSearch(saved);
+    if (editing === "find") chat.find();
+    setEditing(null);
+  }
 
   return (
     <main className="mx-auto flex h-(--visible-height,100dvh) max-w-xl flex-col sm:border-x">
-      {state.phase === "start" && (
-        <StartScreen notice={state.notice} onFind={() => chat.find()} />
+      {state.phase === "start" && editing && (
+        <ProfileScreen initial={search ?? defaultSearch()} onSave={save} />
+      )}
+      {state.phase === "start" && !editing && (
+        <StartScreen
+          notice={state.notice}
+          onFind={() => (search ? chat.find() : setEditing("find"))}
+          onEditProfile={() => setEditing("start")}
+        />
       )}
       {state.phase === "waiting" && (
         <WaitingScreen

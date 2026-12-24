@@ -1,5 +1,6 @@
 import { type Client, createClient, type Row } from "@libsql/client";
 import type { ReportReason } from "./protocol.ts";
+import type { Shown } from "./room-log.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Sessions last 30 days too, so older blocks no longer match anyone. */
@@ -24,6 +25,8 @@ export interface NewReport {
   reason: ReportReason;
   note: string;
   lines: { from: "reporter" | "reported"; text: string; at: string }[];
+  /** Missing for someone whose client sent no profile. */
+  profiles: { reporter?: Shown; reported?: Shown };
 }
 
 export interface Report extends NewReport {
@@ -61,6 +64,7 @@ const SCHEMA = `
     reason TEXT NOT NULL,
     note TEXT NOT NULL,
     lines TEXT NOT NULL,
+    profiles TEXT NOT NULL DEFAULT '{}',
     created_at INTEGER NOT NULL,
     UNIQUE (room_id, reporter_id)
   );
@@ -93,6 +97,13 @@ export class LibsqlSafetyStore implements SafetyStore {
 
   async init(): Promise<void> {
     await this.#db.executeMultiple(SCHEMA);
+    // Databases made before profiles existed (docs/spec-profile.md).
+    const { rows } = await this.#db.execute("PRAGMA table_info(reports)");
+    if (!rows.some(({ name }) => name === "profiles")) {
+      await this.#db.execute(
+        "ALTER TABLE reports ADD COLUMN profiles TEXT NOT NULL DEFAULT '{}'",
+      );
+    }
   }
 
   async addBlock(blockerId: string, blockedId: string): Promise<void> {
@@ -115,8 +126,8 @@ export class LibsqlSafetyStore implements SafetyStore {
     await this.#db.execute({
       sql: `INSERT OR IGNORE INTO reports
               (room_id, reporter_id, reporter_ip, reported_id, reported_ip,
-               reason, note, lines, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               reason, note, lines, profiles, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         report.roomId,
         report.reporterId,
@@ -126,6 +137,7 @@ export class LibsqlSafetyStore implements SafetyStore {
         report.reason,
         report.note,
         JSON.stringify(report.lines),
+        JSON.stringify(report.profiles),
         Date.now(),
       ],
     });
@@ -213,6 +225,7 @@ function toReport(row: Row): Report {
     reason: row.reason as ReportReason,
     note: String(row.note),
     lines: JSON.parse(String(row.lines)),
+    profiles: JSON.parse(String(row.profiles)),
     createdAt: Number(row.created_at),
   };
 }

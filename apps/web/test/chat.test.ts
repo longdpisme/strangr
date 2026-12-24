@@ -182,3 +182,33 @@ test("a failed block leaves the chat open", async () => {
   await expect(chat.block()).rejects.toThrow("offline");
   expect(chat.getState().phase).toBe("chatting");
 });
+
+test("sends the profile with every search and keeps the partner", () => {
+  const search = {
+    profile: {
+      nickname: "Mèo",
+      slogan: "",
+      avatar: "cat" as const,
+      languages: ["vi" as const],
+      topics: ["music" as const],
+    },
+    prefs: { ageMin: 18, ageMax: 99, anyLanguage: false },
+  };
+  chat.setSearch(search);
+  chat.find();
+  server().events.message({ type: "ready" });
+  expect(server().sent).toEqual([{ type: "find", ...search }]);
+
+  const partner = {
+    nickname: "Cáo",
+    slogan: "Hi",
+    avatar: "fox" as const,
+    commonTopics: ["music" as const],
+  };
+  server().events.message({ type: "matched", roomId: "r1", partner });
+  expect(chat.getState().partner).toEqual(partner);
+
+  chat.skip();
+  server().events.message({ type: "matched", roomId: "r2" });
+  expect(chat.getState().partner).toBeNull();
+});

@@ -4,6 +4,14 @@ const KEEP_ENDED_MS = 5 * 60_000;
 export interface Member {
   id: string;
   ipHash: string;
+  /** What the others saw of them, kept for a report. */
+  shown?: Shown;
+}
+
+export interface Shown {
+  nickname: string;
+  slogan: string;
+  avatar: string;
 }
 
 export interface RoomLine {

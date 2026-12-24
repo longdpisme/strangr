@@ -10,9 +10,11 @@ const AGE_KEY = "strangr.ageConfirmed";
 export function StartScreen({
   notice,
   onFind,
+  onEditProfile,
 }: {
   notice: ChatState["notice"];
   onFind: () => void;
+  onEditProfile: () => void;
 }) {
   const [adult, setAdult] = useState(
     () => localStorage.getItem(AGE_KEY) === "true",
@@ -25,7 +27,12 @@ export function StartScreen({
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto p-6">
-      <p className="font-semibold">strangr</p>
+      <div className="flex items-center justify-between">
+        <p className="font-semibold">strangr</p>
+        <Button variant="ghost" onClick={onEditProfile}>
+          {text.start.profile}
+        </Button>
+      </div>
       <div className="my-auto flex flex-col gap-6 py-8">
         <TwoCircles />
         <div className="flex flex-col gap-2">
