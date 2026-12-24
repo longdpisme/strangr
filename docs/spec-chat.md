@@ -144,11 +144,12 @@ Một trang, bốn trạng thái. Công nghệ: xem [decision-0002](decision-000
 │                  │  │ lạ...            │  │         Hi, chào │  │         Hi, chào │
 │ [ ] Tôi đủ 18    │  │                  │  │                  │  │ Người lạ đã rời  │
 │     tuổi         │  │                  │  ├──────────────────┤  ├──────────────────┤
-│ [Tìm người lạ]   │  │      [Hủy]       │  │ [Bỏ qua][____][>]│  │ [Tìm người mới]  │
+│ [Tìm người lạ]   │  │      [Hủy]       │  │ [Khác][______][>]│  │ [Tìm người mới]  │
 └──────────────────┘  └──────────────────┘  └──────────────────┘  └──────────────────┘
 ```
 
-- Menu `⋮`: Chặn, Báo cáo (hộp thoại chọn lý do), Rời đi.
+- Menu `⋮`: Chặn, Báo cáo (hộp thoại chọn lý do), Rời đi (về màn hình bắt đầu).
+- Nút "Người khác" kết thúc cuộc chat và tìm người mới. Nút nằm sát ô nhập nên phải bấm hai lần: lần đầu đổi thành "Chắc chưa?" trong 3 giây.
 - Màn hình 1 có quy tắc ngắn và cách xử lý tin nhắn. Lựa chọn 18+ được nhớ trên thiết bị.
 - Tin của mình hiện mờ đến khi có `sent`; bị từ chối thì báo ngay tại tin đó.
 - Đang tìm mà chưa kết nối được thì hiện "Đang kết nối...".

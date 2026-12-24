@@ -51,7 +51,9 @@ test("two people find each other, chat, skip and leave", async ({
   await b.getByRole("button", { name: "Gửi" }).click();
   await expect(a.getByRole("log")).toContainText("Hi, chào");
 
-  await a.getByRole("button", { name: "Bỏ qua" }).click();
+  await a.getByRole("button", { name: "Người khác" }).click();
+  await expect(a.getByLabel("Nhập tin nhắn")).toBeVisible();
+  await a.getByRole("button", { name: "Chắc chưa?" }).click();
   await expect(a.getByRole("status")).toHaveText("Đang tìm người lạ...");
   await expect(b.getByRole("log")).toContainText("Người lạ đã rời đi.");
   await expect(b.getByRole("log")).toContainText("Hi, chào");

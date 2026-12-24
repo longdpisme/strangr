@@ -163,14 +163,7 @@ function Composer({
         submit();
       }}
     >
-      <Button
-        type="button"
-        variant="secondary"
-        className="h-11"
-        onClick={onSkip}
-      >
-        {text.chat.skip}
-      </Button>
+      <SkipButton onSkip={onSkip} />
       <Textarea
         ref={input}
         autoFocus
@@ -194,5 +187,29 @@ function Composer({
         <SendHorizontal className="size-5" />
       </Button>
     </form>
+  );
+}
+
+const CONFIRM_SKIP_MS = 3_000;
+
+/** Asks once more, because it sits next to the message box. */
+function SkipButton({ onSkip }: { onSkip: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(false), CONFIRM_SKIP_MS);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+
+  return (
+    <Button
+      type="button"
+      variant={confirming ? "destructive" : "secondary"}
+      className="h-11 shrink-0"
+      onClick={() => (confirming ? onSkip() : setConfirming(true))}
+    >
+      {confirming ? text.chat.skipConfirm : text.chat.skip}
+    </Button>
   );
 }
