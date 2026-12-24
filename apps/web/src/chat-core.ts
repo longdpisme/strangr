@@ -10,6 +10,16 @@ import type {
   ServerMessage,
   Sticker,
 } from "@strangr/server/protocol";
+import {
+  type ChatLine,
+  failPending,
+  incoming,
+  markFailed,
+  markSent,
+  outgoing,
+  setReaction,
+  toSaved,
+} from "./chat-lines.ts";
 import type { CloseCause } from "./connection.ts";
 import type { Search } from "./profile.ts";
 import type { SavedChat } from "./saved-chats.ts";
@@ -22,19 +32,7 @@ const TYPING_EVERY_MS = 3_000;
 /** How long "typing" shows after the last hint. */
 const TYPING_SHOWN_MS = 5_000;
 
-export interface ChatLine {
-  id: string;
-  /** The number the server gave it, once known; reactions refer to it. */
-  seq?: number;
-  from: "me" | "stranger";
-  text: string;
-  sticker?: Sticker;
-  status: "pending" | "sent" | "failed";
-  reactions: { me?: Reaction; stranger?: Reaction };
-  at: number;
-  /** The `seq` of the line this one answers. */
-  replyTo?: number;
-}
+export type { ChatLine } from "./chat-lines.ts";
 
 export interface Room {
   id: string;
@@ -165,46 +163,7 @@ function next(state: ChatState, event: ChatEvent, ctx: Context): Step {
     case "send":
     case "sticker": {
       if (screen.phase !== "chatting") return same(state);
-      const id = String(state.lineCount + 1);
-      const { replyTo } = event;
-      const reply = replyTo === undefined ? {} : { replyTo };
-      const line: ChatLine = {
-        id,
-        from: "me",
-        text: event.type === "send" ? event.text : "",
-        ...(event.type === "sticker" && { sticker: event.sticker }),
-        status: "pending",
-        reactions: {},
-        at: ctx.now,
-        ...reply,
-      };
-      const message: ClientMessage =
-        event.type === "send"
-          ? { type: "message", id, text: event.text, ...reply }
-          : { type: "sticker", id, sticker: event.sticker, ...reply };
-      const commands: Command[] = [{ type: "send", message }];
-      // Browsers can take minutes to notice a dead connection. A missing
-      // acknowledgement shows it much sooner.
-      if (link.kind !== "none") {
-        commands.push({
-          type: "later",
-          after: ACK_TIMEOUT_MS,
-          event: { type: "ackTimeout", lineId: id, linkId: link.id },
-        });
-      }
-      return done(
-        {
-          ...state,
-          lineCount: state.lineCount + 1,
-          // The line hides "typing" on the other side, so the next key says
-          // so again at once.
-          screen: chatting(screen.room, {
-            lines: [...screen.room.lines, line],
-            typingSentAt: null,
-          }),
-        },
-        commands,
-      );
+      return sendLine(state, screen.room, event, ctx.now);
     }
     case "react": {
       if (screen.phase !== "chatting") return same(state);
@@ -274,6 +233,41 @@ function next(state: ChatState, event: ChatEvent, ctx: Context): Step {
     case "server":
       return receive(state, event.message, ctx);
   }
+}
+
+/** Adds the user's line and sends it. */
+function sendLine(
+  state: ChatState,
+  room: Room,
+  event: Extract<ChatEvent, { type: "send" | "sticker" }>,
+  now: number,
+): Step {
+  const { link } = state;
+  const id = String(state.lineCount + 1);
+  const { line, message } = outgoing(id, event, now, event.replyTo);
+  const commands: Command[] = [{ type: "send", message }];
+  // Browsers can take minutes to notice a dead connection. A missing
+  // acknowledgement shows it much sooner.
+  if (link.kind !== "none") {
+    commands.push({
+      type: "later",
+      after: ACK_TIMEOUT_MS,
+      event: { type: "ackTimeout", lineId: id, linkId: link.id },
+    });
+  }
+  return done(
+    {
+      ...state,
+      lineCount: state.lineCount + 1,
+      // The line hides "typing" on the other side, so the next key says so
+      // again at once.
+      screen: chatting(room, {
+        lines: [...room.lines, line],
+        typingSentAt: null,
+      }),
+    },
+    commands,
+  );
 }
 
 function closed(state: ChatState, cause: CloseCause, ctx: Context): Step {
@@ -348,17 +342,7 @@ function receive(state: ChatState, message: ServerMessage, ctx: Context): Step {
     case "message":
     case "sticker": {
       if (!room) return same(state);
-      const line: ChatLine = {
-        id: String(state.lineCount + 1),
-        seq: message.seq,
-        from: "stranger",
-        text: message.type === "message" ? message.text : "",
-        ...(message.type === "sticker" && { sticker: message.sticker }),
-        status: "sent",
-        reactions: {},
-        at: ctx.now,
-        ...(message.replyTo !== undefined && { replyTo: message.replyTo }),
-      };
+      const line = incoming(String(state.lineCount + 1), message, ctx.now);
       return same({
         ...state,
         lineCount: state.lineCount + 1,
@@ -404,19 +388,12 @@ function receive(state: ChatState, message: ServerMessage, ctx: Context): Step {
       return same({ ...state, screen: chatting(room, { partnerSaved: true }) });
     case "sent":
       return same(
-        mapLines(state, (line) =>
-          line.id === message.id
-            ? { ...line, status: "sent", seq: message.seq }
-            : line,
-        ),
+        mapLines(state, (lines) => markSent(lines, message.id, message.seq)),
       );
     case "error":
       if (message.id !== undefined) {
-        return same(
-          mapLines(state, (line) =>
-            line.id === message.id ? { ...line, status: "failed" } : line,
-          ),
-        );
+        const { id } = message;
+        return same(mapLines(state, (lines) => markFailed(lines, id)));
       }
       if (message.code === "rate_limited" && screen.phase === "waiting") {
         return done({ ...state, screen: { phase: "waiting", limited: true } }, [
@@ -446,24 +423,14 @@ function withSave(before: ChatState, step: Step, ctx: Context): Step {
     room?.lines !== previous?.lines ||
     step.state.screen.phase !== before.screen.phase;
   if (!room?.saving || !changed) return step;
-  const lines = room.lines.filter(({ status }) => status === "sent");
+  const lines = toSaved(room.lines);
   if (lines.length === 0) return step;
   const chat: SavedChat = {
     id: room.id,
     partner: room.partner,
     startedAt: room.startedAt,
     endedAt: ctx.now,
-    lines: lines.map(
-      ({ seq, from, text, sticker, reactions, at, replyTo }) => ({
-        from,
-        text,
-        reactions,
-        at,
-        ...(seq !== undefined && { seq }),
-        ...(sticker && { sticker }),
-        ...(replyTo !== undefined && { replyTo }),
-      }),
-    ),
+    lines,
   };
   return { ...step, commands: [...step.commands, { type: "save", chat }] };
 }
@@ -479,12 +446,13 @@ export function currentRoom(screen: Screen): Room | null {
 function end(state: ChatState, reason: ChatEndReason): ChatState {
   const room = currentRoom(state.screen);
   if (!room) return state;
-  const lines = room.lines.map((line) =>
-    line.status === "pending" ? { ...line, status: "failed" as const } : line,
-  );
   return {
     ...state,
-    screen: { phase: "ended", room: { ...room, lines }, reason },
+    screen: {
+      phase: "ended",
+      room: { ...room, lines: failPending(room.lines) },
+      reason,
+    },
   };
 }
 
@@ -514,30 +482,14 @@ function chatting(room: Room, change: Partial<Room>): Screen {
 
 function mapLines(
   state: ChatState,
-  change: (line: ChatLine) => ChatLine,
+  change: (lines: ChatLine[]) => ChatLine[],
 ): ChatState {
   const { screen } = state;
   if (screen.phase !== "chatting") return state;
   return {
     ...state,
-    screen: chatting(screen.room, { lines: screen.room.lines.map(change) }),
+    screen: chatting(screen.room, { lines: change(screen.room.lines) }),
   };
-}
-
-function setReaction(
-  lines: ChatLine[],
-  seq: number,
-  who: "me" | "stranger",
-  reaction: Reaction | null,
-): ChatLine[] {
-  return lines.map((line) => {
-    if (line.seq !== seq) return line;
-    const { [who]: _old, ...others } = line.reactions;
-    return {
-      ...line,
-      reactions: reaction ? { ...others, [who]: reaction } : others,
-    };
-  });
 }
 
 function same(state: ChatState): Step {

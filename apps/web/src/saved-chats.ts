@@ -90,11 +90,18 @@ export async function purgeChats(now = Date.now()): Promise<void> {
   if (old.length > 0) await deleteChats(old.map(({ id }) => id));
 }
 
+/** The chat saved last, so that only a new chat checks the 200 limit. */
+let lastSaved: string | null = null;
+
 export const browserArchive: ChatArchive = {
   enabled: isAutoSaveOn,
   save(chat) {
+    const isNew = chat.id !== lastSaved;
+    lastSaved = chat.id;
+    // The chat is saved again on every line; reading all chats each time
+    // would grow with the archive.
     run("readwrite", (store) => store.put(chat))
-      .then(() => purgeChats())
+      .then(() => (isNew ? purgeChats() : undefined))
       .catch(() => {
         // Private browsing can refuse storage; the chat itself goes on.
       });

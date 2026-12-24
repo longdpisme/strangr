@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseClientMessage } from "../src/protocol.ts";
+import { parseClientMessage } from "../src/parse.ts";
 import { prefs, profile } from "./fixtures.ts";
 
 function parse(message: object) {
