@@ -2,7 +2,7 @@ import { Menu } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
-import type { ChatState } from "../chat.ts";
+import type { Notice } from "../chat-core.ts";
 import { text } from "../vi.ts";
 import { TwoCircles } from "./two-circles.tsx";
 
@@ -14,7 +14,7 @@ export function StartScreen({
   onEditProfile,
   onOpenSaved,
 }: {
-  notice: ChatState["notice"];
+  notice: Notice | null;
   onFind: () => void;
   onEditProfile: () => void;
   onOpenSaved: () => void;

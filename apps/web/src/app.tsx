@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { Chat } from "./chat.ts";
+import type { Chat, ChatState } from "./chat.ts";
 import { ChatScreen } from "./components/chat-screen.tsx";
 import { ProfileScreen } from "./components/profile-screen.tsx";
 import { SavedDrawer } from "./components/saved-drawer.tsx";
@@ -34,30 +34,65 @@ export function App({ chat }: { chat: Chat }) {
 
   return (
     <main className="mx-auto flex h-(--visible-height,100dvh) max-w-xl flex-col sm:border-x">
-      {state.phase === "start" && editing && (
-        <ProfileScreen initial={search ?? defaultSearch()} onSave={save} />
-      )}
-      {state.phase === "start" && !editing && (
-        <StartScreen
-          notice={state.notice}
-          onFind={() => (search ? chat.find() : setEditing("find"))}
-          onEditProfile={() => setEditing("start")}
-          onOpenSaved={() => setSavedOpen(true)}
-        />
-      )}
+      <Screen
+        chat={chat}
+        state={state}
+        search={search}
+        editing={editing}
+        onEdit={setEditing}
+        onSave={save}
+        onOpenSaved={() => setSavedOpen(true)}
+      />
       <SavedDrawer open={savedOpen} onOpenChange={setSavedOpen} />
-      {state.phase === "waiting" && (
-        <WaitingScreen
-          online={state.online}
-          limited={state.limited}
-          onCancel={() => chat.leave()}
-        />
-      )}
-      {(state.phase === "chatting" || state.phase === "ended") && (
-        <ChatScreen chat={chat} state={state} />
-      )}
     </main>
   );
+}
+
+function Screen({
+  chat,
+  state,
+  search,
+  editing,
+  onEdit,
+  onSave,
+  onOpenSaved,
+}: {
+  chat: Chat;
+  state: ChatState;
+  search: Search | null;
+  editing: "start" | "find" | null;
+  onEdit: (next: "start" | "find") => void;
+  onSave: (search: Search) => void;
+  onOpenSaved: () => void;
+}) {
+  const { screen } = state;
+  switch (screen.phase) {
+    case "start":
+      return editing ? (
+        <ProfileScreen initial={search ?? defaultSearch()} onSave={onSave} />
+      ) : (
+        <StartScreen
+          notice={screen.notice}
+          onFind={() => (search ? chat.find() : onEdit("find"))}
+          onEditProfile={() => onEdit("start")}
+          onOpenSaved={onOpenSaved}
+        />
+      );
+    case "waiting":
+      return (
+        <WaitingScreen
+          online={state.link.kind === "online"}
+          limited={screen.limited}
+          onCancel={() => chat.leave()}
+        />
+      );
+    case "chatting":
+      return <ChatScreen chat={chat} room={screen.room} endReason={null} />;
+    case "ended":
+      return (
+        <ChatScreen chat={chat} room={screen.room} endReason={screen.reason} />
+      );
+  }
 }
 
 /**

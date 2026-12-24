@@ -10,14 +10,24 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Textarea } from "@/components/ui/textarea.tsx";
 import { cn } from "@/lib/utils.ts";
-import type { Chat, ChatLine, ChatState } from "../chat.ts";
+import type { Chat, ChatLine } from "../chat.ts";
+import type { ChatEndReason, Room } from "../chat-core.ts";
 import { AVATAR_EMOJI } from "../profile.ts";
 import { REACTION_EMOJI, STICKER_EMOJI } from "../stickers.ts";
 import { text } from "../vi.ts";
 import { ChatMenu } from "./chat-menu.tsx";
 
-export function ChatScreen({ chat, state }: { chat: Chat; state: ChatState }) {
-  const { partner } = state;
+export function ChatScreen({
+  chat,
+  room,
+  endReason,
+}: {
+  chat: Chat;
+  room: Room;
+  /** Null while the chat is open. */
+  endReason: ChatEndReason | null;
+}) {
+  const { partner } = room;
   return (
     <>
       <header className="flex items-center gap-3 border-b py-2 pr-2 pl-4">
@@ -38,22 +48,22 @@ export function ChatScreen({ chat, state }: { chat: Chat; state: ChatState }) {
             </p>
           )}
         </div>
-        <ChatMenu chat={chat} endReason={state.endReason} />
+        <ChatMenu chat={chat} endReason={endReason} />
       </header>
       <Lines
-        lines={state.lines}
-        endReason={state.endReason}
+        lines={room.lines}
+        endReason={endReason}
         partner={partner}
-        saving={state.saving}
-        partnerSaved={state.partnerSaved}
+        saving={room.saving}
+        partnerSaved={room.partnerSaved}
         onReact={
-          state.phase === "chatting"
-            ? (lineId, reaction) => chat.react(lineId, reaction)
-            : undefined
+          endReason
+            ? undefined
+            : (lineId, reaction) => chat.react(lineId, reaction)
         }
       />
       <footer className="border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {state.phase === "ended" ? (
+        {endReason ? (
           <Button
             autoFocus
             className="h-12 w-full text-base"
@@ -80,10 +90,8 @@ function Lines({
   saving,
   partnerSaved,
   onReact,
-}: Pick<
-  ChatState,
-  "lines" | "endReason" | "partner" | "saving" | "partnerSaved"
-> & {
+}: Pick<Room, "lines" | "partner" | "saving" | "partnerSaved"> & {
+  endReason: ChatEndReason | null;
   /** Missing once the chat has ended. */
   onReact: ((lineId: string, reaction: Reaction) => void) | undefined;
 }) {

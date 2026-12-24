@@ -8,7 +8,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.tsx";
-import type { Chat, ChatState } from "../chat.ts";
+import type { Chat } from "../chat.ts";
+import type { ChatEndReason } from "../chat-core.ts";
 import { text } from "../vi.ts";
 import { ReportDialog } from "./report-dialog.tsx";
 
@@ -17,7 +18,7 @@ export function ChatMenu({
   endReason,
 }: {
   chat: Chat;
-  endReason: ChatState["endReason"];
+  endReason: ChatEndReason | null;
 }) {
   const [reporting, setReporting] = useState(false);
   const [blockFailed, setBlockFailed] = useState(false);

@@ -1,6 +1,7 @@
 import type { ClientMessage } from "@strangr/server/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Chat } from "../src/chat.ts";
+import { currentRoom } from "../src/chat-core.ts";
 import type { ConnectionEvents } from "../src/connection.ts";
 import type { SavedChat } from "../src/saved-chats.ts";
 
@@ -34,6 +35,13 @@ function server() {
   return connection;
 }
 
+/** The open or just ended chat. */
+function room() {
+  const current = currentRoom(chat.getState().screen);
+  if (!current) throw new Error("No chat");
+  return current;
+}
+
 function startChatting(roomId = "r1"): void {
   chat.find();
   server().events.message({ type: "ready" });
@@ -43,7 +51,7 @@ function startChatting(roomId = "r1"): void {
 test("connects on the first search and reuses the connection after", () => {
   expect(connections).toHaveLength(0);
   startChatting();
-  expect(chat.getState().phase).toBe("chatting");
+  expect(chat.getState().screen.phase).toBe("chatting");
 
   chat.leave();
   chat.find();
@@ -59,10 +67,10 @@ test("a line stays pending until the server confirms or rejects it", () => {
   startChatting();
   chat.send("one");
   chat.send("two");
-  const statuses = () => chat.getState().lines.map(({ status }) => status);
+  const statuses = () => room().lines.map(({ status }) => status);
   expect(statuses()).toEqual(["pending", "pending"]);
 
-  const [first, second] = chat.getState().lines;
+  const [first, second] = room().lines;
   server().events.message({
     type: "sent",
     id: first?.id as string,
@@ -81,10 +89,10 @@ test("losing the connection ends the chat and does not reconnect", () => {
   chat.send("lost");
   server().events.closed("lost");
 
-  expect(chat.getState()).toMatchObject({
+  expect(chat.getState().screen).toMatchObject({
     phase: "ended",
-    endReason: "connection_lost",
-    lines: [{ status: "failed" }],
+    reason: "connection_lost",
+    room: { lines: [{ status: "failed" }] },
   });
   vi.advanceTimersByTime(60_000);
   expect(connections).toHaveLength(1);
@@ -95,7 +103,9 @@ test("a message without an answer for 10 seconds means a lost connection", () =>
   chat.send("anyone?");
   vi.advanceTimersByTime(10_000);
 
-  expect(chat.getState().endReason).toBe("connection_lost");
+  expect(chat.getState().screen).toMatchObject({
+    reason: "connection_lost",
+  });
 });
 
 test("keeps searching through failures, waiting at most 15 seconds", () => {
@@ -103,7 +113,7 @@ test("keeps searching through failures, waiting at most 15 seconds", () => {
   for (let attempt = 1; attempt <= 8; attempt++) {
     expect(connections).toHaveLength(attempt);
     server().events.closed("lost");
-    expect(chat.getState().phase).toBe("waiting");
+    expect(chat.getState().screen.phase).toBe("waiting");
     vi.advanceTimersByTime(15_000);
   }
 
@@ -118,14 +128,14 @@ test("cancelling while offline stops reconnecting", () => {
 
   vi.advanceTimersByTime(60_000);
   expect(connections).toHaveLength(1);
-  expect(chat.getState().phase).toBe("start");
+  expect(chat.getState().screen.phase).toBe("start");
 });
 
 test("stops when another tab takes over", () => {
   startChatting();
   server().events.closed("replaced");
 
-  expect(chat.getState()).toMatchObject({
+  expect(chat.getState().screen).toEqual({
     phase: "start",
     notice: "replaced",
   });
@@ -143,7 +153,10 @@ test("ignores what still arrives from a room that was left", () => {
   server().events.message({ type: "matched", roomId: "r2" });
   server().events.message({ type: "ended", roomId: "r1", reason: "left" });
 
-  expect(chat.getState()).toMatchObject({ phase: "chatting", lines: [] });
+  expect(chat.getState().screen).toMatchObject({
+    phase: "chatting",
+    room: { id: "r2", lines: [] },
+  });
 });
 
 test("ignores a match that arrives after cancelling", () => {
@@ -152,7 +165,7 @@ test("ignores a match that arrives after cancelling", () => {
   chat.leave();
   server().events.message({ type: "matched", roomId: "r1" });
 
-  expect(chat.getState().phase).toBe("start");
+  expect(chat.getState().screen.phase).toBe("start");
 });
 
 test("a ban sends the user back to the start and stops searching", () => {
@@ -161,19 +174,19 @@ test("a ban sends the user back to the start and stops searching", () => {
 
   vi.advanceTimersByTime(60_000);
   expect(connections).toHaveLength(1);
-  expect(chat.getState()).toMatchObject({ phase: "start", notice: "banned" });
+  expect(chat.getState().screen).toEqual({ phase: "start", notice: "banned" });
 });
 
 test("searches again by itself after the server says to slow down", () => {
   startChatting();
   chat.skip();
   server().events.message({ type: "error", code: "rate_limited" });
-  expect(chat.getState()).toMatchObject({ phase: "waiting", limited: true });
+  expect(chat.getState().screen).toEqual({ phase: "waiting", limited: true });
 
   vi.advanceTimersByTime(5_000);
   expect(server().sent.at(-1)).toEqual({ type: "find" });
   server().events.message({ type: "waiting" });
-  expect(chat.getState().limited).toBe(false);
+  expect(chat.getState().screen).toEqual({ phase: "waiting", limited: false });
 });
 
 test("a chat can be reported after it ended", async () => {
@@ -182,7 +195,7 @@ test("a chat can be reported after it ended", async () => {
   await chat.report("spam", "note");
 
   expect(safety.report).toHaveBeenCalledWith("r1", "spam", "note");
-  expect(chat.getState().endReason).toBe("reported");
+  expect(chat.getState().screen).toMatchObject({ reason: "reported" });
 });
 
 test("a failed block leaves the chat open", async () => {
@@ -190,7 +203,7 @@ test("a failed block leaves the chat open", async () => {
   safety.block.mockRejectedValueOnce(new Error("offline"));
 
   await expect(chat.block()).rejects.toThrow("offline");
-  expect(chat.getState().phase).toBe("chatting");
+  expect(chat.getState().screen.phase).toBe("chatting");
 });
 
 test("sends the profile with every search and keeps the partner", () => {
@@ -216,17 +229,17 @@ test("sends the profile with every search and keeps the partner", () => {
     commonTopics: ["music" as const],
   };
   server().events.message({ type: "matched", roomId: "r1", partner });
-  expect(chat.getState().partner).toEqual(partner);
+  expect(room().partner).toEqual(partner);
 
   chat.skip();
   server().events.message({ type: "matched", roomId: "r2" });
-  expect(chat.getState().partner).toBeNull();
+  expect(room().partner).toBeNull();
 });
 
 test("stickers and reactions follow the server's numbers", () => {
   startChatting();
   chat.sendSticker("wave");
-  const [mine] = chat.getState().lines;
+  const [mine] = room().lines;
   expect(server().sent.at(-1)).toEqual({
     type: "sticker",
     id: mine?.id,
@@ -238,7 +251,7 @@ test("stickers and reactions follow the server's numbers", () => {
 
   server().events.message({ type: "sent", id: mine?.id as string, seq: 1 });
   server().events.message({ type: "message", seq: 2, text: "hi", at: "" });
-  const theirs = chat.getState().lines[1];
+  const theirs = room().lines[1];
   chat.react(theirs?.id as string, "haha");
   expect(server().sent.at(-1)).toEqual({
     type: "react",
@@ -253,7 +266,7 @@ test("stickers and reactions follow the server's numbers", () => {
   });
 
   server().events.message({ type: "reaction", seq: 1, reaction: "love" });
-  const reactions = () => chat.getState().lines.map((line) => line.reactions);
+  const reactions = () => room().lines.map((line) => line.reactions);
   expect(reactions()).toEqual([{ stranger: "love" }, {}]);
   server().events.message({ type: "reaction", seq: 1, reaction: null });
   expect(reactions()).toEqual([{}, {}]);
@@ -275,20 +288,20 @@ test("with auto-save on, says so and keeps a copy of the sent lines", () => {
   chat.send("not kept");
   server().events.message({ type: "sent", id: "1", seq: 1 });
   expect(saved).toHaveLength(0);
-  expect(chat.getState().saving).toBe(false);
+  expect(room().saving).toBe(false);
 
   on = true;
   chat.skip();
   server().events.message({ type: "matched", roomId: "r2" });
   expect(server().sent.at(-1)).toEqual({ type: "saved" });
-  expect(chat.getState().saving).toBe(true);
+  expect(room().saving).toBe(true);
 
   chat.send("kept");
   expect(saved).toHaveLength(0);
   server().events.message({ type: "sent", id: "2", seq: 1 });
   server().events.message({ type: "sticker", seq: 2, sticker: "wave", at: "" });
   server().events.message({ type: "partner_saved", roomId: "r2" });
-  expect(chat.getState().partnerSaved).toBe(true);
+  expect(room().partnerSaved).toBe(true);
   expect(saved.at(-1)).toMatchObject({
     id: "r2",
     lines: [
