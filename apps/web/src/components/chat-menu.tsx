@@ -3,11 +3,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.tsx";
+import { isSoundOn, setSound } from "../alerts.ts";
 import type { Chat } from "../chat.ts";
 import type { ChatEndReason } from "../chat-core.ts";
 import { text } from "../vi.ts";
@@ -22,6 +24,7 @@ export function ChatMenu({
 }) {
   const [reporting, setReporting] = useState(false);
   const [blockFailed, setBlockFailed] = useState(false);
+  const [sound, setSoundState] = useState(isSoundOn);
   const canReport = endReason !== "reported";
   const canBlock = canReport && endReason !== "blocked";
 
@@ -64,6 +67,19 @@ export function ChatMenu({
               <DropdownMenuSeparator />
             </>
           )}
+          <DropdownMenuCheckboxItem
+            className="min-h-11 text-base"
+            checked={sound}
+            // Keep the menu open, so that the change shows.
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={(on) => {
+              setSound(on);
+              setSoundState(on);
+            }}
+          >
+            {text.chat.sound}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => chat.leave()}>
             {text.chat.leave}
           </DropdownMenuItem>

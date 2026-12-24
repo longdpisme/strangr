@@ -1,3 +1,4 @@
+import type { ServerMessage } from "@strangr/server/protocol";
 import { expect, test } from "vitest";
 import {
   type ChatEvent,
@@ -84,4 +85,76 @@ test("saves only with auto-save on and only lines the server took", () => {
 
   const off = run([...chatting, { type: "send", text: "hi" }]).commands;
   expect(off.some(({ type }) => type === "save")).toBe(false);
+});
+
+test("says it is typing at most every 3 seconds", () => {
+  const at = (now: number) => ({ ...ctx, now });
+  let { state } = run(chatting);
+  const sent: number[] = [];
+  for (const now of [0, 1_000, 3_000, 5_000, 6_000]) {
+    const step = reduce(state, { type: "typing" }, at(now));
+    if (step.commands.length > 0) sent.push(now);
+    state = step.state;
+  }
+  expect(sent).toEqual([0, 3_000, 6_000]);
+
+  // Sending hides "typing" over there, so the next key tells them again.
+  state = reduce(state, { type: "send", text: "hi" }, at(6_500)).state;
+  expect(reduce(state, { type: "typing" }, at(7_000)).commands).toEqual([
+    { type: "send", message: { type: "typing" } },
+  ]);
+});
+
+test("shows the other person typing until 5 seconds pass or a line comes", () => {
+  const typing: ChatEvent = { type: "server", message: { type: "typing" } };
+  const { state, commands } = run([...chatting, typing], { ...ctx, now: 10 });
+  expect(state.screen).toMatchObject({ room: { partnerTypingAt: 10 } });
+  expect(commands.at(-1)).toEqual({
+    type: "later",
+    after: 5_000,
+    event: { type: "typingTimeout", at: 10 },
+  });
+
+  const timeout = run([{ type: "typingTimeout", at: 10 }], ctx, state);
+  expect(timeout.state.screen).toMatchObject({
+    room: { partnerTypingAt: null },
+  });
+
+  const line = run(
+    [
+      {
+        type: "server",
+        message: { type: "message", seq: 1, text: "hi", at: "" },
+      },
+    ],
+    ctx,
+    state,
+  );
+  expect(line.state.screen).toMatchObject({ room: { partnerTypingAt: null } });
+});
+
+test("typing is not saved, and messages it does not know change nothing", () => {
+  const on = { ...ctx, autoSave: true };
+  const { state } = run(
+    [
+      ...chatting,
+      {
+        type: "server",
+        message: { type: "message", seq: 1, text: "hi", at: "" },
+      },
+    ],
+    on,
+  );
+  const typing = reduce(
+    state,
+    { type: "server", message: { type: "typing" } },
+    on,
+  );
+  expect(typing.commands.some(({ type }) => type === "save")).toBe(false);
+
+  const unknown = { type: "future" } as unknown as ServerMessage;
+  expect(reduce(state, { type: "server", message: unknown }, on)).toEqual({
+    state,
+    commands: [],
+  });
 });

@@ -64,3 +64,11 @@ test("a reaction needs a line that was sent", () => {
     message: { type: "reaction", seq: 1, reaction: "like" },
   });
 });
+
+test("typing goes to the partner and is ignored outside a room", () => {
+  expect(route("a", chatting(), { type: "typing" })).toMatchObject({
+    kind: "typing",
+    partner: { id: "b" },
+  });
+  expect(route("a", idle, { type: "typing" })).toEqual({ kind: "ignore" });
+});

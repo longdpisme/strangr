@@ -4,10 +4,13 @@ import { Button } from "@/components/ui/button.tsx";
 import type { Chat } from "../chat.ts";
 import type { ChatEndReason, Room } from "../chat-core.ts";
 import { AVATAR_EMOJI } from "../profile.ts";
+import { groupEnds } from "../time.ts";
 import { text } from "../vi.ts";
 import { Line } from "./chat-line.tsx";
 import { ChatMenu } from "./chat-menu.tsx";
 import { Composer } from "./composer.tsx";
+import { useNewMessageAlert } from "./use-new-message-alert.ts";
+import { useNow } from "./use-now.ts";
 
 export function ChatScreen({
   chat,
@@ -20,6 +23,7 @@ export function ChatScreen({
   endReason: ChatEndReason | null;
 }) {
   const { partner } = room;
+  useNewMessageAlert(room.lines);
   return (
     <>
       <header className="flex items-center gap-3 border-b py-2 pr-2 pl-4">
@@ -44,6 +48,7 @@ export function ChatScreen({
       </header>
       <Lines
         lines={room.lines}
+        partnerTyping={room.partnerTypingAt !== null && !endReason}
         endReason={endReason}
         partner={partner}
         saving={room.saving}
@@ -66,6 +71,7 @@ export function ChatScreen({
         ) : (
           <Composer
             onSend={(message) => chat.send(message)}
+            onTyping={() => chat.typing()}
             onSticker={(sticker) => chat.sendSticker(sticker)}
             onSkip={() => chat.skip()}
           />
@@ -82,18 +88,22 @@ function Lines({
   saving,
   partnerSaved,
   onReact,
+  partnerTyping,
 }: Pick<Room, "lines" | "partner" | "saving" | "partnerSaved"> & {
   endReason: ChatEndReason | null;
+  partnerTyping: boolean;
   /** Missing once the chat has ended. */
   onReact: ((lineId: string, reaction: Reaction) => void) | undefined;
 }) {
   const bottom = useRef<HTMLDivElement>(null);
   const [picking, setPicking] = useState<string | null>(null);
+  const now = useNow();
+  const ends = groupEnds(lines);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new content
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [lines.length, endReason]);
+  }, [lines.length, endReason, partnerTyping]);
 
   return (
     <div
@@ -111,10 +121,11 @@ function Lines({
       )}
       {saving && <Notice>{text.chat.saving}</Notice>}
       {partnerSaved && <Notice>{text.chat.partnerSaved}</Notice>}
-      {lines.map((line) => (
+      {lines.map((line, index) => (
         <Line
           key={line.id}
           line={line}
+          now={ends[index] ? now : undefined}
           picking={picking === line.id}
           onPick={
             onReact && line.seq !== undefined
@@ -127,6 +138,11 @@ function Lines({
           }}
         />
       ))}
+      {partnerTyping && (
+        <p className="text-sm text-muted-foreground italic">
+          {text.chat.typing(partner?.nickname ?? text.chat.stranger)}
+        </p>
+      )}
       {endReason && <Notice>{text.chat.ended[endReason]}</Notice>}
       <div ref={bottom} />
     </div>

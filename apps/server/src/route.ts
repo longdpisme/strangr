@@ -31,7 +31,10 @@ export type Route =
         | { type: "sticker"; sticker: Sticker };
     }
   | { kind: "react"; partner: Member; message: ServerMessage }
-  | { kind: "saved"; room: Room; partner: Member };
+  | { kind: "saved"; room: Room; partner: Member }
+  | { kind: "typing"; partner: Member }
+  /** Hints that can arrive just after the room closed need no answer. */
+  | { kind: "ignore" };
 
 export function route(
   userId: string,
@@ -91,6 +94,8 @@ export function route(
       return room && partner
         ? { kind: "saved", room, partner }
         : reject("invalid_state");
+    case "typing":
+      return partner ? { kind: "typing", partner } : { kind: "ignore" };
     case "hello":
       return reject("invalid_state");
   }

@@ -59,6 +59,8 @@ export class Chat {
   /** Sets, replaces or, with the same reaction again, removes mine. */
   react = (lineId: string, reaction: Reaction): void =>
     this.#dispatch({ type: "react", lineId, reaction });
+  /** The user is writing; tells the other person now and then. */
+  typing = (): void => this.#dispatch({ type: "typing" });
   /** The device lost its network, so the current connection is dead. */
   goOffline = (): void => this.#dispatch({ type: "offline" });
 

@@ -20,9 +20,11 @@ import {
   setAutoSave,
 } from "../saved-chats.ts";
 import { STICKER_EMOJI } from "../stickers.ts";
+import { groupEnds } from "../time.ts";
 import { text } from "../vi.ts";
 import { Line } from "./chat-line.tsx";
 import { ConfirmButton } from "./confirm-button.tsx";
+import { useNow } from "./use-now.ts";
 
 export function SavedDrawer({
   open,
@@ -198,6 +200,8 @@ function ChatRow({
 }
 
 function Reader({ chat, onBack }: { chat: SavedChat; onBack: () => void }) {
+  const now = useNow();
+  const ends = groupEnds(chat.lines);
   return (
     <>
       <div className="flex items-center gap-2 border-b px-2 py-2">
@@ -227,6 +231,7 @@ function Reader({ chat, onBack }: { chat: SavedChat; onBack: () => void }) {
             picking={false}
             onPick={undefined}
             onReact={() => {}}
+            now={ends[index] ? now : undefined}
           />
         ))}
       </div>

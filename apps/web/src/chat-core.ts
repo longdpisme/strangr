@@ -17,6 +17,10 @@ import type { SavedChat } from "./saved-chats.ts";
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 export const ACK_TIMEOUT_MS = 10_000;
 const LIMITED_RETRY_MS = 5_000;
+/** At most one `typing` per this long (docs/spec-message-details.md). */
+const TYPING_EVERY_MS = 3_000;
+/** How long "typing" shows after the last hint. */
+const TYPING_SHOWN_MS = 5_000;
 
 export interface ChatLine {
   id: string;
@@ -40,6 +44,10 @@ export interface Room {
   saving: boolean;
   /** The other person said they keep a copy. */
   partnerSaved: boolean;
+  /** When the other person last said they were typing, while it shows. */
+  partnerTypingAt: number | null;
+  /** When this device last said the user was typing, since its last line. */
+  typingSentAt: number | null;
 }
 
 export type ChatEndReason =
@@ -82,6 +90,8 @@ export type ChatEvent =
   | { type: "send"; text: string }
   | { type: "sticker"; sticker: Sticker }
   | { type: "react"; lineId: string; reaction: Reaction }
+  | { type: "typing" }
+  | { type: "typingTimeout"; at: number }
   | { type: "roomClosedByMe"; roomId: string; reason: "blocked" | "reported" }
   | { type: "offline" }
   | { type: "server"; message: ServerMessage }
@@ -175,8 +185,11 @@ function next(state: ChatState, event: ChatEvent, ctx: Context): Step {
         {
           ...state,
           lineCount: state.lineCount + 1,
+          // The line hides "typing" on the other side, so the next key says
+          // so again at once.
           screen: chatting(screen.room, {
             lines: [...screen.room.lines, line],
+            typingSentAt: null,
           }),
         },
         commands,
@@ -198,6 +211,25 @@ function next(state: ChatState, event: ChatEvent, ctx: Context): Step {
         send({ type: "react", seq: line.seq, reaction }),
       );
     }
+    case "typing": {
+      if (screen.phase !== "chatting") return same(state);
+      const { typingSentAt } = screen.room;
+      if (typingSentAt !== null && ctx.now - typingSentAt < TYPING_EVERY_MS) {
+        return same(state);
+      }
+      return done(
+        { ...state, screen: chatting(screen.room, { typingSentAt: ctx.now }) },
+        send({ type: "typing" }),
+      );
+    }
+    case "typingTimeout":
+      return screen.phase === "chatting" &&
+        screen.room.partnerTypingAt === event.at
+        ? same({
+            ...state,
+            screen: chatting(screen.room, { partnerTypingAt: null }),
+          })
+        : same(state);
     case "roomClosedByMe":
       return currentRoom(screen)?.id === event.roomId
         ? same(end(state, event.reason))
@@ -284,6 +316,8 @@ function receive(state: ChatState, message: ServerMessage, ctx: Context): Step {
         startedAt: ctx.now,
         saving: ctx.autoSave,
         partnerSaved: false,
+        partnerTypingAt: null,
+        typingSentAt: null,
       };
       return done(
         { ...state, screen: { phase: "chatting", room: matched } },
@@ -306,9 +340,24 @@ function receive(state: ChatState, message: ServerMessage, ctx: Context): Step {
       return same({
         ...state,
         lineCount: state.lineCount + 1,
-        screen: chatting(room, { lines: [...room.lines, line] }),
+        screen: chatting(room, {
+          lines: [...room.lines, line],
+          partnerTypingAt: null,
+        }),
       });
     }
+    case "typing":
+      if (!room) return same(state);
+      return done(
+        { ...state, screen: chatting(room, { partnerTypingAt: ctx.now }) },
+        [
+          {
+            type: "later",
+            after: TYPING_SHOWN_MS,
+            event: { type: "typingTimeout", at: ctx.now },
+          },
+        ],
+      );
     case "reaction":
       if (!room) return same(state);
       return same({
@@ -355,6 +404,9 @@ function receive(state: ChatState, message: ServerMessage, ctx: Context): Step {
       return room?.id === message.roomId
         ? same(end(state, message.reason))
         : same(state);
+    // A tab opened from an older version can get messages it does not know.
+    default:
+      return same(state);
   }
 }
 
@@ -363,7 +415,8 @@ function withSave(before: ChatState, step: Step, ctx: Context): Step {
   const room = currentRoom(step.state.screen);
   const previous = currentRoom(before.screen);
   const changed =
-    room !== previous || step.state.screen.phase !== before.screen.phase;
+    room?.lines !== previous?.lines ||
+    step.state.screen.phase !== before.screen.phase;
   if (!room?.saving || !changed) return step;
   const lines = room.lines.filter(({ status }) => status === "sent");
   if (lines.length === 0) return step;
