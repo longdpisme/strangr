@@ -1,6 +1,5 @@
 import {
   AVATARS,
-  isAge,
   LANGUAGES,
   type Language,
   MAX_AGE,
@@ -9,16 +8,19 @@ import {
   MAX_SLOGAN_LENGTH,
   MAX_TOPICS,
   MIN_AGE,
+  type Profile,
   TOPICS,
   type Topic,
 } from "@strangr/server/protocol";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { cn } from "@/lib/utils.ts";
 import { AVATAR_EMOJI, type Search } from "../profile.ts";
+import { readForm, toForm, toggle } from "../profile-form.ts";
 import { text } from "../vi.ts";
+import { Chips, Field } from "./form-parts.tsx";
 
 export function ProfileScreen({
   initial,
@@ -27,41 +29,19 @@ export function ProfileScreen({
   initial: Search;
   onSave: (search: Search) => void;
 }) {
-  const [profile, setProfile] = useState(initial.profile);
-  const [anyLanguage, setAnyLanguage] = useState(initial.prefs.anyLanguage);
-  const [age, setAge] = useState(initial.profile.age?.toString() ?? "");
-  const [ageMin, setAgeMin] = useState(String(initial.prefs.ageMin));
-  const [ageMax, setAgeMax] = useState(String(initial.prefs.ageMax));
-  const [showErrors, setShowErrors] = useState(false);
+  const [form, setForm] = useState(() => toForm(initial));
+  const [errors, setErrors] = useState({ ageError: false, rangeError: false });
+  const { profile } = form;
 
-  const ageValue = age.trim() === "" ? undefined : Number(age);
-  const ageValid = ageValue === undefined || isAge(ageValue);
-  const rangeValid =
-    isAge(Number(ageMin)) &&
-    isAge(Number(ageMax)) &&
-    Number(ageMin) <= Number(ageMax);
-
-  function toggle<T>(list: T[], item: T, max: number): T[] {
-    if (list.includes(item)) return list.filter((other) => other !== item);
-    return list.length < max ? [...list, item] : list;
+  function setProfile(change: Partial<Profile>): void {
+    setForm({ ...form, profile: { ...profile, ...change } });
   }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    if (!ageValid || !rangeValid) {
-      setShowErrors(true);
-      return;
-    }
-    const { age: _old, ...rest } = profile;
-    onSave({
-      profile: {
-        ...rest,
-        nickname: profile.nickname.trim() || text.chat.stranger,
-        slogan: profile.slogan.trim(),
-        ...(ageValue !== undefined && { age: ageValue }),
-      },
-      prefs: { ageMin: Number(ageMin), ageMax: Number(ageMax), anyLanguage },
-    });
+    const result = readForm(form);
+    if (result.ok) onSave(result.search);
+    else setErrors(result);
   }
 
   return (
@@ -85,7 +65,7 @@ export function ProfileScreen({
               type="button"
               aria-label={avatar}
               aria-pressed={profile.avatar === avatar}
-              onClick={() => setProfile({ ...profile, avatar })}
+              onClick={() => setProfile({ avatar })}
               className={cn(
                 "flex aspect-square items-center justify-center rounded-md text-2xl",
                 profile.avatar === avatar
@@ -105,9 +85,7 @@ export function ProfileScreen({
           className="h-11"
           maxLength={MAX_NICKNAME_LENGTH}
           value={profile.nickname}
-          onChange={(event) =>
-            setProfile({ ...profile, nickname: event.target.value })
-          }
+          onChange={(event) => setProfile({ nickname: event.target.value })}
         />
       </Field>
 
@@ -118,16 +96,14 @@ export function ProfileScreen({
           maxLength={MAX_SLOGAN_LENGTH}
           placeholder={text.profile.sloganPlaceholder}
           value={profile.slogan}
-          onChange={(event) =>
-            setProfile({ ...profile, slogan: event.target.value })
-          }
+          onChange={(event) => setProfile({ slogan: event.target.value })}
         />
       </Field>
 
       <Field
         label={text.profile.age}
         htmlFor="age"
-        error={showErrors && !ageValid ? text.profile.ageError : undefined}
+        error={errors.ageError ? text.profile.ageError : undefined}
       >
         <Input
           id="age"
@@ -137,9 +113,9 @@ export function ProfileScreen({
           min={MIN_AGE}
           max={MAX_AGE}
           placeholder={text.profile.agePlaceholder}
-          aria-invalid={showErrors && !ageValid}
-          value={age}
-          onChange={(event) => setAge(event.target.value)}
+          aria-invalid={errors.ageError}
+          value={form.age}
+          onChange={(event) => setForm({ ...form, age: event.target.value })}
         />
       </Field>
 
@@ -155,7 +131,7 @@ export function ProfileScreen({
               MAX_LANGUAGES,
             );
             // Someone always speaks at least one language.
-            if (languages.length > 0) setProfile({ ...profile, languages });
+            if (languages.length > 0) setProfile({ languages });
           }}
         />
       </Field>
@@ -166,17 +142,14 @@ export function ProfileScreen({
           selected={profile.topics}
           label={(topic: Topic) => text.topics[topic]}
           onToggle={(topic) =>
-            setProfile({
-              ...profile,
-              topics: toggle(profile.topics, topic, MAX_TOPICS),
-            })
+            setProfile({ topics: toggle(profile.topics, topic, MAX_TOPICS) })
           }
         />
       </Field>
 
       <Field
         label={text.profile.meet}
-        error={showErrors && !rangeValid ? text.profile.rangeError : undefined}
+        error={errors.rangeError ? text.profile.rangeError : undefined}
       >
         <div className="flex items-center gap-2">
           <Input
@@ -186,8 +159,10 @@ export function ProfileScreen({
             inputMode="numeric"
             min={MIN_AGE}
             max={MAX_AGE}
-            value={ageMin}
-            onChange={(event) => setAgeMin(event.target.value)}
+            value={form.ageMin}
+            onChange={(event) =>
+              setForm({ ...form, ageMin: event.target.value })
+            }
           />
           <span>{text.profile.to}</span>
           <Input
@@ -197,8 +172,10 @@ export function ProfileScreen({
             inputMode="numeric"
             min={MIN_AGE}
             max={MAX_AGE}
-            value={ageMax}
-            onChange={(event) => setAgeMax(event.target.value)}
+            value={form.ageMax}
+            onChange={(event) =>
+              setForm({ ...form, ageMax: event.target.value })
+            }
           />
         </div>
       </Field>
@@ -210,8 +187,10 @@ export function ProfileScreen({
         <Checkbox
           id="any-language"
           className="size-5"
-          checked={anyLanguage}
-          onCheckedChange={(checked) => setAnyLanguage(checked === true)}
+          checked={form.anyLanguage}
+          onCheckedChange={(checked) =>
+            setForm({ ...form, anyLanguage: checked === true })
+          }
         />
         {text.profile.anyLanguage}
       </label>
@@ -220,62 +199,5 @@ export function ProfileScreen({
         {text.profile.save}
       </Button>
     </form>
-  );
-}
-
-function Field({
-  label,
-  htmlFor,
-  error,
-  children,
-}: {
-  label: string;
-  htmlFor?: string;
-  error?: string | undefined;
-  children: ReactNode;
-}) {
-  const Label = htmlFor ? "label" : "p";
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={htmlFor} className="text-sm font-semibold">
-        {label}
-      </Label>
-      {children}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function Chips<T extends string>({
-  items,
-  selected,
-  label,
-  onToggle,
-}: {
-  items: readonly T[];
-  selected: T[];
-  label: (item: T) => string;
-  onToggle: (item: T) => void;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {items.map((item) => (
-        <Button
-          key={item}
-          type="button"
-          size="sm"
-          variant={selected.includes(item) ? "default" : "outline"}
-          aria-pressed={selected.includes(item)}
-          className="h-9 rounded-full"
-          onClick={() => onToggle(item)}
-        >
-          {label(item)}
-        </Button>
-      ))}
-    </div>
   );
 }
