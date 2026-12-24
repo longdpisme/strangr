@@ -100,6 +100,10 @@ export class Safety {
       reason,
       note,
       lines,
+      profiles: {
+        ...(reporter.shown && { reporter: reporter.shown }),
+        ...(reported.shown && { reported: reported.shown }),
+      },
     });
 
     if (this.isBanned(reported)) return;

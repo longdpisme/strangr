@@ -4,6 +4,8 @@ import { text } from "../vi.ts";
 import { TwoCircles } from "./two-circles.tsx";
 
 const SLOW_AFTER_MS = 4_000;
+/** When the server starts to relax the match (docs/spec-profile.md). */
+const WIDEN_AFTER_MS = 10_000;
 
 export function WaitingScreen({
   online,
@@ -15,6 +17,16 @@ export function WaitingScreen({
   onCancel: () => void;
 }) {
   const [slow, setSlow] = useState(false);
+  const [widened, setWidened] = useState(false);
+
+  useEffect(() => {
+    if (!online) return;
+    const timer = setTimeout(() => setWidened(true), WIDEN_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      setWidened(false);
+    };
+  }, [online]);
 
   useEffect(() => {
     if (online) return;
@@ -37,6 +49,11 @@ export function WaitingScreen({
         <p role="status" className="text-lg font-semibold text-balance">
           {status()}
         </p>
+        {online && !limited && (
+          <p className="-mt-6 text-muted-foreground">
+            {widened ? text.waiting.widening : text.waiting.fitting}
+          </p>
+        )}
       </div>
       <Button
         variant="secondary"

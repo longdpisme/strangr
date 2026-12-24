@@ -1,9 +1,15 @@
 import type { WebSocket } from "@fastify/websocket";
-import { type Matchmaker, MemoryMatchmaker } from "./matchmaker.ts";
+import {
+  commonTopics,
+  type Matchmaker,
+  MemoryMatchmaker,
+  type Seeker,
+} from "./matchmaker.ts";
 import {
   type ClientMessage,
   CloseCode,
   type ErrorCode,
+  type Partner,
   parseClientMessage,
   type ServerMessage,
 } from "./protocol.ts";
@@ -19,6 +25,8 @@ const MAX_SOCKETS_PER_IP = 20;
 
 interface Client extends Member {
   socket: WebSocket;
+  /** From the last `find`, so that `skip` looks for the same. */
+  seeker: Seeker;
 }
 
 export interface GatewayOptions {
@@ -47,8 +55,8 @@ export class ChatGateway {
       {
         matched: (roomId, [a, b]) => {
           this.rooms.open(roomId, [this.#member(a), this.#member(b)]);
-          this.#sendTo(a, { type: "matched", roomId });
-          this.#sendTo(b, { type: "matched", roomId });
+          this.#sendMatched(a, b, roomId);
+          this.#sendMatched(b, a, roomId);
         },
         ended: (roomId, partner, reason) => {
           this.rooms.end(roomId);
@@ -91,7 +99,7 @@ export class ChatGateway {
           return;
         }
         state = "checking";
-        const client = { id, ipHash, socket };
+        const client: Client = { id, ipHash, socket, seeker: {} };
         this.#register(client).then(
           (registered) => {
             if (registered) state = client;
@@ -173,15 +181,54 @@ export class ChatGateway {
   }
 
   #member(id: string): Member {
-    return { id, ipHash: this.#clients.get(id)?.ipHash ?? "" };
+    const client = this.#clients.get(id);
+    const profile = client?.seeker.profile;
+    return {
+      id,
+      ipHash: client?.ipHash ?? "",
+      ...(profile && {
+        shown: {
+          nickname: profile.nickname,
+          slogan: profile.slogan,
+          avatar: profile.avatar,
+        },
+      }),
+    };
   }
 
-  #handle({ id: userId, socket }: Client, message: ClientMessage): void {
+  #sendMatched(userId: string, partnerId: string, roomId: string): void {
+    const mine = this.#clients.get(userId)?.seeker.profile;
+    const theirs = this.#clients.get(partnerId)?.seeker.profile;
+    // Age and languages stay private (docs/spec-profile.md).
+    const partner: Partner | undefined = theirs && {
+      nickname: theirs.nickname,
+      slogan: theirs.slogan,
+      avatar: theirs.avatar,
+      commonTopics: commonTopics(mine, theirs),
+    };
+    this.#sendTo(userId, {
+      type: "matched",
+      roomId,
+      ...(partner && { partner }),
+    });
+  }
+
+  #handle(client: Client, message: ClientMessage): void {
+    const { id: userId, socket } = client;
     const state = this.#matchmaker.state(userId);
     switch (message.type) {
       case "find":
-        if (state === "idle") this.#find(userId, socket);
-        else sendError(socket, "invalid_state");
+        if (state !== "idle") {
+          sendError(socket, "invalid_state");
+          break;
+        }
+        client.seeker = message.profile
+          ? {
+              profile: message.profile,
+              ...(message.prefs && { prefs: message.prefs }),
+            }
+          : {};
+        this.#find(client);
         break;
       case "skip":
         // The partner may have left just before, so an idle user can skip too.
@@ -189,7 +236,7 @@ export class ChatGateway {
           sendError(socket, "invalid_state");
         } else {
           this.#matchmaker.leave(userId, "left");
-          this.#find(userId, socket);
+          this.#find(client);
         }
         break;
       case "leave":
@@ -225,12 +272,12 @@ export class ChatGateway {
     send(socket, { type: "sent", id });
   }
 
-  #find(userId: string, socket: WebSocket): void {
+  #find({ id: userId, socket, seeker }: Client): void {
     if (!this.#findLimit.take(userId)) {
       sendError(socket, "rate_limited");
       return;
     }
-    this.#matchmaker.find(userId);
+    this.#matchmaker.find(userId, seeker);
     if (this.#matchmaker.state(userId) === "waiting") {
       send(socket, { type: "waiting" });
     }

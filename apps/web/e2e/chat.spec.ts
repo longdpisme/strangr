@@ -16,6 +16,10 @@ async function openAs(browser: Browser): Promise<Page> {
 async function search(page: Page): Promise<void> {
   await page.getByLabel("Tôi đã đủ 18 tuổi").check();
   await page.getByRole("button", { name: "Tìm người lạ" }).click();
+  // The first search asks for a profile, which has defaults for everything.
+  const save = page.getByRole("button", { name: "Tiếp tục" });
+  await save.or(page.getByRole("status")).first().waitFor();
+  if (await save.isVisible()) await save.click();
 }
 
 async function openPair(browser: Browser): Promise<[Page, Page]> {
@@ -134,4 +138,43 @@ test("blocking works after the other person left", async ({ browser }) => {
   await expect(a.getByRole("log")).toContainText("Đã chặn.");
   await a.close();
   await b.close();
+});
+
+test("profiles are remembered and shown to the partner", async ({
+  browser,
+}) => {
+  const a = await openAs(browser);
+  await a.getByLabel("Tôi đã đủ 18 tuổi").check();
+  await a.getByRole("button", { name: "Tìm người lạ" }).click();
+  await a.getByRole("button", { name: "fox" }).click();
+  await a.getByLabel("Nickname").fill("Cáo nhỏ");
+  await a.getByLabel("Slogan").fill("Thích đi phượt");
+  await a.getByLabel("Tuổi").fill("15");
+  await a.getByRole("button", { name: "Du lịch" }).click();
+  await a.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(a.getByRole("alert")).toHaveText("Tuổi từ 18 đến 99.");
+  await a.getByLabel("Tuổi").fill("25");
+  await a.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(a.getByRole("status")).toHaveText("Đang tìm người lạ...");
+
+  const b = await openAs(browser);
+  await b.getByLabel("Tôi đã đủ 18 tuổi").check();
+  await b.getByRole("button", { name: "Tìm người lạ" }).click();
+  await b.getByRole("button", { name: "Du lịch" }).click();
+  await b.getByRole("button", { name: "Tiếp tục" }).click();
+
+  await expect(b.getByRole("heading", { name: "Cáo nhỏ" })).toBeVisible();
+  await expect(b.getByText("Thích đi phượt")).toBeVisible();
+  await expect(b.getByRole("log")).toContainText("Cùng thích: Du lịch");
+  await expect(b.locator("header")).not.toContainText("25");
+
+  await a.reload();
+  await a.getByRole("button", { name: "Hồ sơ" }).click();
+  await expect(a.getByLabel("Nickname")).toHaveValue("Cáo nhỏ");
+  await expect(a.getByRole("button", { name: "fox" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await b.close();
+  await a.close();
 });

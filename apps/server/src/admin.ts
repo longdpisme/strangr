@@ -96,7 +96,11 @@ function describe(report: Report): string {
   const lines = report.lines.map(
     ({ from, text, at }) => `[${at}] ${from}: ${printable(text)}`,
   );
-  return [summarize(report), "", ...lines].join("\n");
+  const profiles = Object.entries(report.profiles).map(
+    ([who, { nickname, slogan, avatar }]) =>
+      `${who}: ${printable(nickname)} (${avatar}) "${printable(slogan)}"`,
+  );
+  return [summarize(report), ...profiles, "", ...lines].join("\n");
 }
 
 function isoDate(time: number): string {

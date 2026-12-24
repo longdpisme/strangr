@@ -5,18 +5,39 @@ import { Button } from "@/components/ui/button.tsx";
 import { Textarea } from "@/components/ui/textarea.tsx";
 import { cn } from "@/lib/utils.ts";
 import type { Chat, ChatLine, ChatState } from "../chat.ts";
+import { AVATAR_EMOJI } from "../profile.ts";
 import { text } from "../vi.ts";
 import { ChatMenu } from "./chat-menu.tsx";
 
 export function ChatScreen({ chat, state }: { chat: Chat; state: ChatState }) {
+  const { partner } = state;
   return (
     <>
       <header className="flex items-center gap-3 border-b py-2 pr-2 pl-4">
-        <span aria-hidden className="size-3 rounded-full bg-stranger-mark" />
-        <h1 className="flex-1 font-semibold">{text.chat.stranger}</h1>
+        {partner ? (
+          <span aria-hidden className="text-2xl">
+            {AVATAR_EMOJI[partner.avatar] ?? AVATAR_EMOJI.cat}
+          </span>
+        ) : (
+          <span aria-hidden className="size-3 rounded-full bg-stranger-mark" />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h1 className="truncate font-semibold">
+            {partner?.nickname ?? text.chat.stranger}
+          </h1>
+          {partner?.slogan && (
+            <p className="truncate text-sm text-muted-foreground">
+              {partner.slogan}
+            </p>
+          )}
+        </div>
         <ChatMenu chat={chat} endReason={state.endReason} />
       </header>
-      <Lines lines={state.lines} endReason={state.endReason} />
+      <Lines
+        lines={state.lines}
+        endReason={state.endReason}
+        partner={partner}
+      />
       <footer className="border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {state.phase === "ended" ? (
           <Button
@@ -37,7 +58,11 @@ export function ChatScreen({ chat, state }: { chat: Chat; state: ChatState }) {
   );
 }
 
-function Lines({ lines, endReason }: Pick<ChatState, "lines" | "endReason">) {
+function Lines({
+  lines,
+  endReason,
+  partner,
+}: Pick<ChatState, "lines" | "endReason" | "partner">) {
   const bottom = useRef<HTMLDivElement>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new content
@@ -52,6 +77,13 @@ function Lines({ lines, endReason }: Pick<ChatState, "lines" | "endReason">) {
       className="flex flex-1 flex-col gap-2 overflow-y-auto p-4"
     >
       <Notice>{text.chat.matched}</Notice>
+      {partner && partner.commonTopics.length > 0 && (
+        <Notice>
+          {`${text.chat.common} ${partner.commonTopics
+            .map((topic) => text.topics[topic])
+            .join(", ")}`}
+        </Notice>
+      )}
       {lines.map((line) => (
         <Line key={line.id} line={line} />
       ))}
