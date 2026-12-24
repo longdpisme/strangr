@@ -1,4 +1,6 @@
 import type { WebSocket } from "@fastify/websocket";
+import type { Limiters } from "./limits.ts";
+import { MAX_SOCKETS_PER_IP } from "./limits.ts";
 import {
   ANYONE,
   commonTopics,
@@ -8,29 +10,20 @@ import {
   type User,
 } from "./matchmaker.ts";
 import {
-  type ClientMessage,
   CloseCode,
   type ErrorCode,
   type Partner,
   parseClientMessage,
   type ServerMessage,
 } from "./protocol.ts";
-import { RateLimiter } from "./rate-limiter.ts";
-import {
-  addLine,
-  hasLine,
-  type Member,
-  markSaved,
-  type Room,
-  sides,
-} from "./room.ts";
+import { addLine, type Member, markSaved, type Room, sides } from "./room.ts";
+import { type Route, route } from "./route.ts";
 import type { Safety } from "./safety.ts";
 import type { SessionTokens } from "./session.ts";
 
 const HELLO_TIMEOUT_MS = 5_000;
 const PING_INTERVAL_MS = 20_000;
 const MAX_MISSED_PONGS = 2;
-const MAX_SOCKETS_PER_IP = 20;
 
 interface Client extends User {
   socket: WebSocket;
@@ -38,9 +31,17 @@ interface Client extends User {
   seeker: Seeker;
 }
 
+/** A socket must say `hello` with a valid token before anything else. */
+type Connection =
+  | { kind: "new" }
+  /** Loading the user's blocks and checking bans. */
+  | { kind: "checking" }
+  | { kind: "ready"; client: Client };
+
 export interface GatewayOptions {
   sessions: SessionTokens;
   safety: Safety;
+  limits: Limiters;
   onError: (error: unknown) => void;
 }
 
@@ -48,17 +49,16 @@ export interface GatewayOptions {
 export class ChatGateway {
   readonly #sessions: SessionTokens;
   readonly #safety: Safety;
+  readonly #limits: Limiters;
   readonly #onError: (error: unknown) => void;
   readonly #socketsPerIp = new Map<string, number>();
   readonly #clients = new Map<string, Client>();
   readonly #matchmaker: Matchmaker;
-  readonly #messageLimit = new RateLimiter(5, 5_000);
-  readonly #findLimit = new RateLimiter(20, 60_000);
-  readonly #reactLimit = new RateLimiter(20, 10_000);
 
-  constructor({ sessions, safety, onError }: GatewayOptions) {
+  constructor({ sessions, safety, limits, onError }: GatewayOptions) {
     this.#sessions = sessions;
     this.#safety = safety;
+    this.#limits = limits;
     this.#onError = onError;
     this.#matchmaker = new MemoryMatchmaker(
       {
@@ -81,7 +81,7 @@ export class ChatGateway {
 
   accept(socket: WebSocket, ipHash: string): void {
     this.#countSocket(ipHash, 1);
-    let state: "new" | "checking" | Client = "new";
+    let connection: Connection = { kind: "new" };
 
     const helloTimer = setTimeout(
       () => socket.close(CloseCode.unauthorized),
@@ -94,33 +94,43 @@ export class ChatGateway {
       if (socket.readyState !== socket.OPEN) return;
 
       const parsed = parseClientMessage(data.toString());
-      if (state === "new") {
-        clearTimeout(helloTimer);
-        const id =
-          parsed.ok && parsed.message.type === "hello"
-            ? this.#sessions.verify(parsed.message.token)
-            : null;
-        if (id === null) {
-          socket.close(CloseCode.unauthorized);
+      switch (connection.kind) {
+        case "new": {
+          clearTimeout(helloTimer);
+          const id =
+            parsed.ok && parsed.message.type === "hello"
+              ? this.#sessions.verify(parsed.message.token)
+              : null;
+          if (id === null) {
+            socket.close(CloseCode.unauthorized);
+            return;
+          }
+          connection = { kind: "checking" };
+          const client: Client = { id, ipHash, socket, seeker: ANYONE };
+          this.#register(client).then(
+            (registered) => {
+              if (registered) connection = { kind: "ready", client };
+            },
+            (error) => {
+              this.#onError(error);
+              socket.close(CloseCode.internalError);
+            },
+          );
           return;
         }
-        state = "checking";
-        const client: Client = { id, ipHash, socket, seeker: ANYONE };
-        this.#register(client).then(
-          (registered) => {
-            if (registered) state = client;
-          },
-          (error) => {
-            this.#onError(error);
-            socket.close(CloseCode.internalError);
-          },
-        );
-      } else if (state === "checking") {
-        sendError(socket, "invalid_state");
-      } else if (parsed.ok) {
-        this.#handle(state, parsed.message);
-      } else {
-        sendError(socket, "invalid_message", parsed.id);
+        case "checking":
+          sendError(socket, "invalid_state");
+          return;
+        case "ready": {
+          const { client } = connection;
+          if (!parsed.ok) {
+            sendError(socket, "invalid_message", parsed.id);
+            return;
+          }
+          const state = this.#matchmaker.state(client.id);
+          this.#carryOut(client, route(client.id, state, parsed.message));
+          return;
+        }
       }
     });
 
@@ -131,11 +141,13 @@ export class ChatGateway {
       clearTimeout(helloTimer);
       stopHeartbeat();
       this.#countSocket(ipHash, -1);
+      if (connection.kind !== "ready") return;
+      const { client } = connection;
       // A replaced socket no longer owns the user's state.
-      if (typeof state === "object" && this.#clients.get(state.id) === state) {
-        this.#clients.delete(state.id);
-        this.#matchmaker.leave(state.id, "disconnected");
-        this.#safety.clearBlocks(state.id);
+      if (this.#clients.get(client.id) === client) {
+        this.#clients.delete(client.id);
+        this.#matchmaker.leave(client.id, "disconnected");
+        this.#safety.clearBlocks(client.id);
       }
     });
   }
@@ -160,6 +172,64 @@ export class ChatGateway {
 
   close(): void {
     this.#matchmaker.close();
+  }
+
+  #carryOut(client: Client, next: Route): void {
+    const { id: userId, socket } = client;
+    switch (next.kind) {
+      case "reject":
+        sendError(socket, next.code, next.id);
+        return;
+      case "find":
+        client.seeker = next.seeker;
+        this.#search(client);
+        return;
+      case "skip":
+        this.#matchmaker.leave(userId, "left");
+        this.#search(client);
+        return;
+      case "leave":
+        this.#matchmaker.leave(userId, "left");
+        return;
+      case "relay": {
+        const { id } = next;
+        if (!this.#limits.message.take(userId)) {
+          sendError(socket, "rate_limited", id);
+          return;
+        }
+        const at = new Date().toISOString();
+        const seq = addLine(next.room, { from: userId, text: next.logged, at });
+        this.#sendTo(next.partner.id, { ...next.content, seq, at });
+        send(socket, { type: "sent", id, seq });
+        return;
+      }
+      case "react":
+        if (!this.#limits.react.take(userId)) {
+          sendError(socket, "rate_limited");
+          return;
+        }
+        this.#sendTo(next.partner.id, next.message);
+        return;
+      case "saved":
+        if (markSaved(next.room, userId)) {
+          this.#sendTo(next.partner.id, {
+            type: "partner_saved",
+            roomId: next.room.id,
+          });
+        }
+        return;
+    }
+  }
+
+  #search({ id, ipHash, socket, seeker }: Client): void {
+    if (!this.#limits.find.take(id)) {
+      sendError(socket, "rate_limited");
+      return;
+    }
+    this.#matchmaker.find({ id, ipHash }, seeker);
+    if (this.#matchmaker.state(id).kind === "waiting") {
+      send(socket, { type: "waiting" });
+    }
   }
 
   #countSocket(ipHash: string, change: 1 | -1): void {
@@ -201,135 +271,11 @@ export class ChatGateway {
     const both = sides(room, userId);
     const mine = this.#clients.get(userId)?.seeker ?? ANYONE;
     const theirs = both && this.#clients.get(both.partner.id)?.seeker;
-    // Age and languages stay private (docs/spec-profile.md).
-    const partner: Partner | undefined =
-      theirs?.kind === "profile"
-        ? {
-            nickname: theirs.profile.nickname,
-            slogan: theirs.profile.slogan,
-            avatar: theirs.profile.avatar,
-            commonTopics: commonTopics(mine, theirs),
-          }
-        : undefined;
     this.#sendTo(userId, {
       type: "matched",
       roomId: room.id,
-      ...(partner && { partner }),
+      ...(theirs && partnerView(mine, theirs)),
     });
-  }
-
-  #handle(client: Client, message: ClientMessage): void {
-    const { id: userId, socket } = client;
-    const state = this.#matchmaker.state(userId);
-    const room = state.kind === "chatting" ? state.room : null;
-    switch (message.type) {
-      case "find":
-        if (state.kind !== "idle") {
-          sendError(socket, "invalid_state");
-          break;
-        }
-        client.seeker = seekerOf(message);
-        this.#find(client);
-        break;
-      case "skip":
-        // The partner may have left just before, so an idle user can skip too.
-        if (state.kind === "waiting") {
-          sendError(socket, "invalid_state");
-        } else {
-          this.#matchmaker.leave(userId, "left");
-          this.#find(client);
-        }
-        break;
-      case "leave":
-        this.#matchmaker.leave(userId, "left");
-        break;
-      case "message":
-      case "sticker":
-        if (room) this.#relay(room, userId, socket, message);
-        else sendError(socket, "invalid_state", message.id);
-        break;
-      case "react":
-        if (room) this.#react(room, userId, socket, message);
-        else sendError(socket, "invalid_state");
-        break;
-      case "saved": {
-        const partner = room && sides(room, userId)?.partner;
-        if (!room || !partner) sendError(socket, "invalid_state");
-        else if (markSaved(room, userId)) {
-          this.#sendTo(partner.id, { type: "partner_saved", roomId: room.id });
-        }
-        break;
-      }
-      case "hello":
-        sendError(socket, "invalid_state");
-        break;
-    }
-  }
-
-  #relay(
-    room: Room,
-    userId: string,
-    socket: WebSocket,
-    message: Extract<ClientMessage, { type: "message" | "sticker" }>,
-  ): void {
-    const { id } = message;
-    const partner = sides(room, userId)?.partner;
-    if (!partner) {
-      sendError(socket, "invalid_state", id);
-      return;
-    }
-    if (!this.#messageLimit.take(userId)) {
-      sendError(socket, "rate_limited", id);
-      return;
-    }
-    const at = new Date().toISOString();
-    // Reports show a sticker by its code.
-    const text =
-      message.type === "message"
-        ? message.text
-        : `[sticker:${message.sticker}]`;
-    const seq = addLine(room, { from: userId, text, at });
-    this.#sendTo(
-      partner.id,
-      message.type === "message"
-        ? { type: "message", seq, text, at }
-        : { type: "sticker", seq, sticker: message.sticker, at },
-    );
-    send(socket, { type: "sent", id, seq });
-  }
-
-  #react(
-    room: Room,
-    userId: string,
-    socket: WebSocket,
-    { seq, reaction }: Extract<ClientMessage, { type: "react" }>,
-  ): void {
-    const partner = sides(room, userId)?.partner;
-    if (!partner) {
-      sendError(socket, "invalid_state");
-      return;
-    }
-    if (!hasLine(room, seq)) {
-      sendError(socket, "invalid_message");
-      return;
-    }
-    if (!this.#reactLimit.take(userId)) {
-      sendError(socket, "rate_limited");
-      return;
-    }
-    // Reactions are not logged, so a report never contains them.
-    this.#sendTo(partner.id, { type: "reaction", seq, reaction });
-  }
-
-  #find({ id, ipHash, socket, seeker }: Client): void {
-    if (!this.#findLimit.take(id)) {
-      sendError(socket, "rate_limited");
-      return;
-    }
-    this.#matchmaker.find({ id, ipHash }, seeker);
-    if (this.#matchmaker.state(id).kind === "waiting") {
-      send(socket, { type: "waiting" });
-    }
   }
 
   #sendTo(userId: string, message: ServerMessage): void {
@@ -338,11 +284,17 @@ export class ChatGateway {
   }
 }
 
-function seekerOf({
-  profile,
-  prefs,
-}: Extract<ClientMessage, { type: "find" }>): Seeker {
-  return profile && prefs ? { kind: "profile", profile, prefs } : ANYONE;
+/** Age and languages stay private (docs/spec-profile.md). */
+function partnerView(mine: Seeker, theirs: Seeker): { partner?: Partner } {
+  switch (theirs.kind) {
+    case "anyone":
+      return {};
+    case "profile": {
+      const { nickname, slogan, avatar } = theirs.profile;
+      const common = commonTopics(mine, theirs);
+      return { partner: { nickname, slogan, avatar, commonTopics: common } };
+    }
+  }
 }
 
 function send(socket: WebSocket, message: ServerMessage): void {

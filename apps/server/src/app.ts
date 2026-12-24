@@ -10,13 +10,14 @@ import Fastify, {
 } from "fastify";
 import { clientIpHash } from "./client-ip.ts";
 import { ChatGateway } from "./gateway.ts";
+import { createLimiters } from "./limits.ts";
 import {
   CloseCode,
   MAX_NOTE_LENGTH,
   REPORT_REASONS,
   type ReportReason,
 } from "./protocol.ts";
-import { RateLimiter } from "./rate-limiter.ts";
+import type { RateLimiter } from "./rate-limiter.ts";
 import { Safety } from "./safety.ts";
 import type { SafetyStore } from "./safety-store.ts";
 import { SessionTokens } from "./session.ts";
@@ -25,7 +26,6 @@ import { SessionTokens } from "./session.ts";
 const WEB_ROOT = fileURLToPath(new URL("../../web/dist", import.meta.url));
 const MAX_FRAME_BYTES = 8 * 1024;
 const CLOSE_TIMEOUT_MS = 1_000;
-const MINUTE_MS = 60_000;
 
 export interface AppOptions {
   sessionSecret: string;
@@ -60,12 +60,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const onError = (error: unknown) => app.log.error(error);
   const sessions = new SessionTokens(sessionSecret);
   const safety = new Safety({ store, onError });
-  const gateway = new ChatGateway({ sessions, safety, onError });
+  const limits = createLimiters();
+  const gateway = new ChatGateway({ sessions, safety, limits, onError });
   await safety.start();
-
-  const sessionLimit = new RateLimiter(20, MINUTE_MS);
-  const blockLimit = new RateLimiter(10, 60 * MINUTE_MS);
-  const reportLimit = new RateLimiter(10, 60 * MINUTE_MS);
 
   const ipHashOf = (request: FastifyRequest) =>
     clientIpHash(request, sessionSecret, clientIpHeader);
@@ -121,7 +118,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       if (safety.isIpBanned(ipHash)) {
         throw new ApiError(403, "banned", "This address is banned");
       }
-      take(sessionLimit, ipHash);
+      take(limits.session, ipHash);
       return reply.code(201).send(sessions.issue());
     },
   );
@@ -131,7 +128,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     { schema: { body: roomSchema({}) } },
     async (request, reply) => {
       const { room, me, partner } = findRoom(request, request.body.roomId);
-      take(blockLimit, me.id);
+      take(limits.block, me.id);
       gateway.endRoom(room.id, me.id);
       await safety.block(me.id, partner.id);
       return reply.code(204).send();
@@ -154,7 +151,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     async (request, reply) => {
       const { roomId, reason, note = "" } = request.body;
       const { room, me, partner } = findRoom(request, roomId);
-      take(reportLimit, me.id);
+      take(limits.report, me.id);
       gateway.endRoom(room.id, me.id);
       await safety.report(room, me, partner, reason, note);
       return reply.code(204).send();

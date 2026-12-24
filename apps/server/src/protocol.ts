@@ -186,10 +186,10 @@ export function parseClientMessage(raw: string): ParseResult {
   } catch {
     return { ok: false };
   }
-  if (typeof value !== "object" || value === null) return { ok: false };
+  if (!isRecord(value)) return { ok: false };
 
   const { type, token, id, text, profile, prefs, sticker, seq, reaction } =
-    value as Record<string, unknown>;
+    value;
   switch (type) {
     case "find": {
       if (profile === undefined) return { ok: true, message: { type } };
@@ -211,22 +211,15 @@ export function parseClientMessage(raw: string): ParseResult {
         : { ok: false };
     case "sticker":
       if (!isValidId(id)) return { ok: false };
-      return STICKERS.includes(sticker as Sticker)
-        ? { ok: true, message: { type, id, sticker: sticker as Sticker } }
+      return isOneOf(STICKERS, sticker)
+        ? { ok: true, message: { type, id, sticker } }
         : { ok: false, id };
     case "react":
-      if (!Number.isInteger(seq) || (seq as number) < 1) return { ok: false };
-      if (reaction !== null && !REACTIONS.includes(reaction as Reaction)) {
+      if (!isInteger(seq) || seq < 1) return { ok: false };
+      if (reaction !== null && !isOneOf(REACTIONS, reaction)) {
         return { ok: false };
       }
-      return {
-        ok: true,
-        message: {
-          type,
-          seq: seq as number,
-          reaction: reaction as Reaction | null,
-        },
-      };
+      return { ok: true, message: { type, seq, reaction } };
     case "message":
       if (!isValidId(id)) return { ok: false };
       return isValidText(text)
@@ -251,11 +244,8 @@ function isValidText(text: unknown): text is string {
 }
 
 function parseProfile(value: unknown): Profile | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { nickname, slogan, avatar, age, languages, topics } = value as Record<
-    string,
-    unknown
-  >;
+  if (!isRecord(value)) return null;
+  const { nickname, slogan, avatar, age, languages, topics } = value;
   const name = cleanText(nickname);
   const motto = slogan === undefined ? "" : cleanText(slogan);
   if (name === null || name === "" || length(name) > MAX_NICKNAME_LENGTH) {
@@ -273,7 +263,7 @@ function parseProfile(value: unknown): Profile | null {
     nickname: name,
     slogan: motto,
     // Codes that a newer client knows are ignored, not refused.
-    avatar: AVATARS.includes(avatar as Avatar) ? (avatar as Avatar) : "cat",
+    avatar: isOneOf(AVATARS, avatar) ? avatar : "cat",
     ...(isAge(age) && { age }),
     languages: known(languages, LANGUAGES),
     topics: known(topics ?? [], TOPICS),
@@ -284,12 +274,8 @@ function parsePrefs(value: unknown): Prefs | null {
   if (value === undefined) {
     return { ageMin: MIN_AGE, ageMax: MAX_AGE, anyLanguage: false };
   }
-  if (typeof value !== "object" || value === null) return null;
-  const {
-    ageMin = MIN_AGE,
-    ageMax = MAX_AGE,
-    anyLanguage = false,
-  } = value as Record<string, unknown>;
+  if (!isRecord(value)) return null;
+  const { ageMin = MIN_AGE, ageMax = MAX_AGE, anyLanguage = false } = value;
   if (!isAge(ageMin) || !isAge(ageMax) || ageMin > ageMax) return null;
   if (typeof anyLanguage !== "boolean") return null;
   return { ageMin, ageMax, anyLanguage };
@@ -307,11 +293,23 @@ function length(text: string): number {
 }
 
 function isAge(value: unknown): value is number {
-  return (
-    Number.isInteger(value) &&
-    (value as number) >= MIN_AGE &&
-    (value as number) <= MAX_AGE
-  );
+  return isInteger(value) && value >= MIN_AGE && value <= MAX_AGE;
+}
+
+function isInteger(value: unknown): value is number {
+  return Number.isInteger(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Narrows to a code from a fixed list, such as STICKERS. */
+function isOneOf<T extends string>(
+  list: readonly T[],
+  value: unknown,
+): value is T {
+  return list.some((item) => item === value);
 }
 
 function isStringList(
@@ -328,7 +326,5 @@ function isStringList(
 }
 
 function known<T extends string>(values: string[], list: readonly T[]): T[] {
-  return [...new Set(values)].filter((item): item is T =>
-    list.includes(item as T),
-  );
+  return [...new Set(values)].filter((item) => isOneOf(list, item));
 }

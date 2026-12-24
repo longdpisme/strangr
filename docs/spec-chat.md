@@ -112,7 +112,8 @@ stateDiagram-v2
 | --- | --- |
 | Tạo phiên | 20 lần/phút mỗi IP |
 | Kết nối cùng lúc | 20 mỗi IP |
-| Tin nhắn | 5 tin mỗi 5 giây |
+| Tin nhắn và sticker | 5 mỗi 5 giây |
+| Thả cảm xúc | 20 lần mỗi 10 giây |
 | `find` và `skip` | 20 lần/phút |
 | Chặn và báo cáo | 10 lần/giờ mỗi loại |
 | Kích thước một thông điệp | 8 KB |
