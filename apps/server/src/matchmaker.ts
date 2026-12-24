@@ -6,48 +6,55 @@ import {
   type Prefs,
   type Profile,
 } from "./protocol.ts";
+import { type Member, openRoom, type Room, sides } from "./room.ts";
 
 const REMATCH_COOLDOWN_MS = 30_000;
+/** Ended rooms stay for this long, so that they can still be reported. */
+const KEEP_ENDED_MS = 5 * 60_000;
 /** How long someone waits before each relaxed level (docs/spec-profile.md). */
 const LEVEL_STARTS_MS = [0, 10_000, 20_000, 30_000];
 const RETRY_INTERVAL_MS = 1_000;
 
-/** What a waiting user looks for. Without a profile, they accept anyone. */
-export interface Seeker {
-  profile?: Profile;
-  prefs?: Prefs;
+/** What a waiting user looks for (docs/spec-profile.md). */
+export type Seeker =
+  /** Apps that send no profile, which take anyone. */
+  { kind: "anyone" } | { kind: "profile"; profile: Profile; prefs: Prefs };
+
+export const ANYONE: Seeker = { kind: "anyone" };
+
+export interface User {
+  id: string;
+  ipHash: string;
 }
 
-interface Waiting extends Seeker {
+interface Waiting {
+  user: User;
+  seeker: Seeker;
   since: number;
 }
 
 export interface MatchmakerEvents {
-  matched(roomId: string, users: [string, string]): void;
+  matched(room: Room): void;
   /** Fires once for each room, with the user who did not leave. */
-  ended(roomId: string, partner: string, reason: EndReason): void;
+  ended(room: Room, partner: string, reason: EndReason): void;
 }
 
-export type UserState = "idle" | "waiting" | "chatting";
+export type UserState =
+  { kind: "idle" } | { kind: "waiting" } | { kind: "chatting"; room: Room };
 
 /**
- * Pairs users and tracks their rooms. Knows nothing about sockets, so that it
+ * Pairs users and keeps their rooms. Knows nothing about sockets, so that it
  * can be replaced when more than one server is needed (docs/decision-0001).
  */
 export interface Matchmaker {
   state(userId: string): UserState;
-  partner(userId: string): string | undefined;
-  roomId(userId: string): string | undefined;
   /** Queues an idle user. `matched` fires before this returns if someone fits. */
-  find(userId: string, seeker?: Seeker): void;
+  find(user: User, seeker: Seeker): void;
   /** Leaves the queue or the room. Only the partner is told, through `ended`. */
   leave(userId: string, reason: EndReason): void;
+  /** A room the user was in, open or ended less than 5 minutes ago. */
+  recentRoom(roomId: string, userId: string): Room | null;
   close(): void;
-}
-
-interface Room {
-  id: string;
-  users: [string, string];
 }
 
 export class MemoryMatchmaker implements Matchmaker {
@@ -55,7 +62,11 @@ export class MemoryMatchmaker implements Matchmaker {
   readonly #isBlocked: (a: string, b: string) => boolean;
   /** In the order they started waiting. */
   readonly #waiting = new Map<string, Waiting>();
+  /** Open rooms, by user. */
   readonly #rooms = new Map<string, Room>();
+  /** Open rooms and those that ended in the last 5 minutes, by id. */
+  readonly #recent = new Map<string, Room>();
+  readonly #forgetTimers = new Set<NodeJS.Timeout>();
   /** Pairs that just chatted, with the timer that lets them meet again. */
   readonly #cooldowns = new Map<string, NodeJS.Timeout>();
 
@@ -73,86 +84,95 @@ export class MemoryMatchmaker implements Matchmaker {
   readonly #retryTimer: NodeJS.Timeout;
 
   state(userId: string): UserState {
-    if (this.#rooms.has(userId)) return "chatting";
-    return this.#waiting.has(userId) ? "waiting" : "idle";
+    const room = this.#rooms.get(userId);
+    if (room) return { kind: "chatting", room };
+    return this.#waiting.has(userId) ? { kind: "waiting" } : { kind: "idle" };
   }
 
-  partner(userId: string): string | undefined {
-    return this.#rooms.get(userId)?.users.find((user) => user !== userId);
-  }
-
-  roomId(userId: string): string | undefined {
-    return this.#rooms.get(userId)?.id;
-  }
-
-  find(userId: string, seeker: Seeker = {}): void {
-    if (this.state(userId) !== "idle") return;
-    const entry: Waiting = { ...seeker, since: Date.now() };
-    const other = this.#bestMatch(userId, entry, Date.now());
-    if (other) this.#pair(userId, other);
-    else this.#waiting.set(userId, entry);
+  find(user: User, seeker: Seeker): void {
+    if (this.state(user.id).kind !== "idle") return;
+    const entry: Waiting = { user, seeker, since: Date.now() };
+    const other = this.#bestMatch(entry, Date.now());
+    if (other) this.#pair(entry, other);
+    else this.#waiting.set(user.id, entry);
   }
 
   leave(userId: string, reason: EndReason): void {
     this.#waiting.delete(userId);
 
     const room = this.#rooms.get(userId);
-    const partner = this.partner(userId);
+    const partner = room && sides(room, userId)?.partner;
     if (!room || !partner) return;
 
     this.#rooms.delete(userId);
-    this.#rooms.delete(partner);
-    this.#startCooldown(userId, partner);
-    this.#events.ended(room.id, partner, reason);
+    this.#rooms.delete(partner.id);
+    this.#startCooldown(userId, partner.id);
+    const timer = setTimeout(() => {
+      this.#recent.delete(room.id);
+      this.#forgetTimers.delete(timer);
+    }, KEEP_ENDED_MS);
+    timer.unref();
+    this.#forgetTimers.add(timer);
+    this.#events.ended(room, partner.id, reason);
+  }
+
+  recentRoom(roomId: string, userId: string): Room | null {
+    const room = this.#recent.get(roomId);
+    return room && sides(room, userId) ? room : null;
   }
 
   close(): void {
     clearInterval(this.#retryTimer);
     for (const timer of this.#cooldowns.values()) clearTimeout(timer);
     this.#cooldowns.clear();
+    for (const timer of this.#forgetTimers) clearTimeout(timer);
+    this.#forgetTimers.clear();
   }
 
   #retry(): void {
     const now = Date.now();
     // Whoever waited longest chooses first.
-    for (const [userId, entry] of this.#waiting) {
-      const other = this.#bestMatch(userId, entry, now);
-      if (other) this.#pair(userId, other);
+    for (const entry of this.#waiting.values()) {
+      const other = this.#bestMatch(entry, now);
+      if (other) this.#pair(entry, other);
     }
   }
 
   /** A random fitting user among those with the most topics in common. */
-  #bestMatch(userId: string, me: Waiting, now: number): string | undefined {
-    let best: string[] = [];
+  #bestMatch(me: Waiting, now: number): Waiting | undefined {
+    const myId = me.user.id;
+    let best: Waiting[] = [];
     let bestScore = -1;
-    for (const [other, them] of this.#waiting) {
+    for (const them of this.#waiting.values()) {
+      const theirId = them.user.id;
       if (
-        other === userId ||
-        this.#cooldowns.has(pairKey(userId, other)) ||
-        this.#isBlocked(userId, other) ||
-        !accepts(me, them, level(me, now)) ||
-        !accepts(them, me, level(them, now))
+        theirId === myId ||
+        this.#cooldowns.has(pairKey(myId, theirId)) ||
+        this.#isBlocked(myId, theirId) ||
+        !accepts(me.seeker, them.seeker, level(me, now)) ||
+        !accepts(them.seeker, me.seeker, level(them, now))
       ) {
         continue;
       }
-      const score = commonTopics(me.profile, them.profile).length;
+      const score = commonTopics(me.seeker, them.seeker).length;
       if (score > bestScore) {
-        best = [other];
+        best = [them];
         bestScore = score;
       } else if (score === bestScore) {
-        best.push(other);
+        best.push(them);
       }
     }
     return best.length > 0 ? best[randomInt(best.length)] : undefined;
   }
 
-  #pair(a: string, b: string): void {
-    this.#waiting.delete(a);
-    this.#waiting.delete(b);
-    const room: Room = { id: randomUUID(), users: [a, b] };
-    this.#rooms.set(a, room);
-    this.#rooms.set(b, room);
-    this.#events.matched(room.id, room.users);
+  #pair(a: Waiting, b: Waiting): void {
+    this.#waiting.delete(a.user.id);
+    this.#waiting.delete(b.user.id);
+    const room = openRoom(randomUUID(), [member(a), member(b)]);
+    this.#rooms.set(a.user.id, room);
+    this.#rooms.set(b.user.id, room);
+    this.#recent.set(room.id, room);
+    this.#events.matched(room);
   }
 
   #startCooldown(a: string, b: string): void {
@@ -176,15 +196,26 @@ function level({ since }: Waiting, now: number): number {
   return LEVEL_STARTS_MS.filter((start) => now - since >= start).length;
 }
 
+function member({ user, seeker }: Waiting): Member {
+  switch (seeker.kind) {
+    case "anyone":
+      return user;
+    case "profile": {
+      const { nickname, slogan, avatar } = seeker.profile;
+      return { ...user, shown: { nickname, slogan, avatar } };
+    }
+  }
+}
+
 /** Whether `me`, at this level, is willing to meet `them`. */
 function accepts(me: Seeker, them: Seeker, level: number): boolean {
+  // Apps without a profile take anyone; others meet them at level 3.
+  if (me.kind === "anyone") return true;
+  if (them.kind === "anyone") return level >= 3;
   const { profile, prefs } = me;
-  // Old clients send no profile and take anyone; others meet them at level 3.
-  if (!profile || !prefs) return true;
-  if (!them.profile) return level >= 3;
 
   const sharesLanguage = profile.languages.some((language) =>
-    them.profile?.languages.includes(language),
+    them.profile.languages.includes(language),
   );
   if (!sharesLanguage && !(level >= 4 && prefs.anyLanguage)) return false;
 
@@ -196,11 +227,11 @@ function accepts(me: Seeker, them: Seeker, level: number): boolean {
   if (!ageFits && level < 3) return false;
 
   const topicsFit =
-    profile.topics.length === 0 ||
-    commonTopics(profile, them.profile).length > 0;
+    profile.topics.length === 0 || commonTopics(me, them).length > 0;
   return topicsFit || level >= 2;
 }
 
-export function commonTopics(a?: Profile, b?: Profile): Profile["topics"] {
-  return a && b ? a.topics.filter((topic) => b.topics.includes(topic)) : [];
+export function commonTopics(a: Seeker, b: Seeker): Profile["topics"] {
+  if (a.kind === "anyone" || b.kind === "anyone") return [];
+  return a.profile.topics.filter((topic) => b.profile.topics.includes(topic));
 }
