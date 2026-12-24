@@ -87,10 +87,22 @@ function Screen({
         />
       );
     case "chatting":
-      return <ChatScreen chat={chat} room={screen.room} endReason={null} />;
+      return (
+        <ChatScreen
+          key={screen.room.id}
+          chat={chat}
+          room={screen.room}
+          endReason={null}
+        />
+      );
     case "ended":
       return (
-        <ChatScreen chat={chat} room={screen.room} endReason={screen.reason} />
+        <ChatScreen
+          key={screen.room.id}
+          chat={chat}
+          room={screen.room}
+          endReason={screen.reason}
+        />
       );
   }
 }

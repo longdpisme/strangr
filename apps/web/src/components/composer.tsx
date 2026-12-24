@@ -3,20 +3,27 @@ import {
   STICKERS,
   type Sticker,
 } from "@strangr/server/protocol";
-import { SendHorizontal, Smile } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { Reply, SendHorizontal, Smile, X } from "lucide-react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Textarea } from "@/components/ui/textarea.tsx";
+import type { ChatLine } from "../chat.ts";
 import { STICKER_EMOJI } from "../stickers.ts";
 import { text } from "../vi.ts";
+import { snippet } from "./chat-line.tsx";
 import { ConfirmButton } from "./confirm-button.tsx";
 
 export function Composer({
+  replying,
+  onCancelReply,
   onSend,
   onTyping,
   onSticker,
   onSkip,
 }: {
+  /** The line being answered, if any. */
+  replying: ChatLine | null;
+  onCancelReply: () => void;
   onSend: (text: string) => void;
   /** Called on each change while there is text; the chat spaces them out. */
   onTyping: () => void;
@@ -26,6 +33,11 @@ export function Composer({
   const [draft, setDraft] = useState("");
   const [stickers, setStickers] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+
+  // Answering starts with writing.
+  useEffect(() => {
+    if (replying) input.current?.focus();
+  }, [replying]);
 
   function submit(): void {
     if (!draft.trim()) return;
@@ -45,6 +57,28 @@ export function Composer({
 
   return (
     <>
+      {replying && (
+        <div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-primary/60 bg-secondary py-1 pr-1 pl-2 text-sm">
+          <Reply
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground"
+          />
+          <p className="min-w-0 flex-1 truncate">
+            <span className="sr-only">{text.chat.replyingTo} </span>
+            {snippet(replying)}
+          </p>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-9 shrink-0"
+            aria-label={text.chat.cancelReply}
+            onClick={onCancelReply}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      )}
       {stickers && (
         <fieldset
           aria-label={text.chat.stickers}

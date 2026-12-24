@@ -275,3 +275,37 @@ test("typing reaches the partner, is dropped when too often, and needs no room",
   await expectSilence(b);
   await expectSilence(a);
 });
+
+test("a reply names a line of the room, and reads go to the partner", async () => {
+  const [a, b] = await server.connectPair();
+  a.send({ type: "message", id: "m1", text: "Phim gì?" });
+  await a.next();
+  await b.next();
+
+  b.send({ type: "read", seq: 1 });
+  expect(await a.next()).toEqual({ type: "read", seq: 1 });
+  b.send({ type: "message", id: "m2", text: "Interstellar", replyTo: 1 });
+  expect(await b.next()).toEqual({ type: "sent", id: "m2", seq: 2 });
+  expect(await a.next()).toMatchObject({
+    type: "message",
+    seq: 2,
+    replyTo: 1,
+  });
+
+  for (const replyTo of [9, 0, "1"]) {
+    b.send({ type: "sticker", id: "s", sticker: "wave", replyTo });
+    expect(await b.next()).toEqual({
+      type: "error",
+      code: "invalid_message",
+      id: "s",
+    });
+  }
+  b.send({ type: "read", seq: 9 });
+  expect(await b.next()).toEqual({ type: "error", code: "invalid_message" });
+});
+
+test("a read outside a room needs no answer", async () => {
+  const a = await server.connect();
+  a.send({ type: "read", seq: 1 });
+  await expectSilence(a);
+});

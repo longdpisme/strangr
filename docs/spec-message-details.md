@@ -98,11 +98,11 @@ Server gửi thêm:
 - [x] Người kia thấy "đang gõ" khi mình gõ, và dòng đó ẩn sau 5 giây hoặc khi tin đến.
 - [x] `typing` không được ghi vào phòng lưu cho báo cáo, và quá giới hạn thì bị bỏ qua.
 - [x] Tab ẩn có tin mới thì tiêu đề có số tin; về tab thì mất số.
-- [ ] Trả lời một tin: người kia thấy đoạn trích; `replyTo` không tồn tại bị từ chối bằng `invalid_message`.
-- [ ] Báo cáo ghi `replyTo`.
-- [ ] "Đã xem" chỉ hiện khi người kia đang mở tab chat, và chỉ ở tin cuối.
+- [x] Trả lời một tin: người kia thấy đoạn trích; `replyTo` không tồn tại bị từ chối bằng `invalid_message`.
+- [x] Báo cáo ghi `replyTo`.
+- [x] "Đã xem" chỉ hiện khi người kia đang mở tab chat, và chỉ ở tin cuối.
 - [x] Client bỏ qua thông điệp lạ mà không lỗi.
-- [ ] Test e2e: gõ, trả lời, đã xem giữa hai người.
+- [x] Test e2e: gõ, trả lời, đã xem giữa hai người.
 
 ## Quyết định liên quan
 

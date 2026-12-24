@@ -24,7 +24,14 @@ export interface NewReport {
   reportedIp: string;
   reason: ReportReason;
   note: string;
-  lines: { from: "reporter" | "reported"; text: string; at: string }[];
+  /** `seq` and `replyTo` are missing in reports made before replies. */
+  lines: {
+    seq?: number;
+    from: "reporter" | "reported";
+    text: string;
+    at: string;
+    replyTo?: number;
+  }[];
   /** Missing for someone whose client sent no profile. */
   profiles: { reporter?: Shown; reported?: Shown };
 }

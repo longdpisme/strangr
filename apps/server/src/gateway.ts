@@ -198,8 +198,15 @@ export class ChatGateway {
           return;
         }
         const at = new Date().toISOString();
-        const seq = addLine(next.room, { from: userId, text: next.logged, at });
-        this.#sendTo(next.partner.id, { ...next.content, seq, at });
+        const { replyTo } = next;
+        const reply = replyTo === undefined ? {} : { replyTo };
+        const seq = addLine(next.room, {
+          from: userId,
+          text: next.logged,
+          at,
+          ...reply,
+        });
+        this.#sendTo(next.partner.id, { ...next.content, seq, at, ...reply });
         send(socket, { type: "sent", id, seq });
         return;
       }
@@ -215,6 +222,9 @@ export class ChatGateway {
         if (this.#limits.typing.take(userId)) {
           this.#sendTo(next.partner.id, { type: "typing" });
         }
+        return;
+      case "read":
+        this.#sendTo(next.partner.id, { type: "read", seq: next.seq });
         return;
       case "ignore":
         return;

@@ -14,9 +14,12 @@ export interface Shown {
 }
 
 export interface RoomLine {
+  seq: number;
   from: string;
   text: string;
   at: string;
+  /** The `seq` of the line this one answers. */
+  replyTo?: number;
 }
 
 /** Two people in a chat, and what a report needs of it. */
@@ -36,10 +39,10 @@ export function openRoom(id: string, members: [Member, Member]): Room {
 }
 
 /** Logs a line in the room and returns its `seq`. */
-export function addLine(room: Room, line: RoomLine): number {
-  room.lines.push(line);
-  if (room.lines.length > MAX_LINES) room.lines.shift();
+export function addLine(room: Room, line: Omit<RoomLine, "seq">): number {
   room.count += 1;
+  room.lines.push({ ...line, seq: room.count });
+  if (room.lines.length > MAX_LINES) room.lines.shift();
   return room.count;
 }
 

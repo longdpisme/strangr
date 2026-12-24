@@ -7,11 +7,14 @@ const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_CHATS = 200;
 
 export interface SavedLine {
+  /** Missing in copies saved before replies. */
+  seq?: number;
   from: "me" | "stranger";
   text: string;
   sticker?: Sticker;
   reactions: { me?: Reaction; stranger?: Reaction };
   at: number;
+  replyTo?: number;
 }
 
 export interface SavedChat {

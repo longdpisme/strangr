@@ -1,4 +1,6 @@
 import { REACTIONS, type Reaction } from "@strangr/server/protocol";
+import { Reply } from "lucide-react";
+import type { MouseEvent } from "react";
 import { cn } from "@/lib/utils.ts";
 import type { ChatLine } from "../chat.ts";
 import { REACTION_EMOJI, STICKER_EMOJI } from "../stickers.ts";
@@ -11,12 +13,21 @@ export function Line({
   picking,
   onPick,
   onReact,
+  onReply,
+  quote,
+  seen = false,
   now,
 }: {
   line: ChatLine;
   picking: boolean;
   onPick: (() => void) | undefined;
   onReact: (reaction: Reaction) => void;
+  /** Missing where the line cannot get an answer. */
+  onReply?: (() => void) | undefined;
+  /** The line this one answers, when it is still on screen. */
+  quote?: ChatLine | undefined;
+  /** The other person has seen this line; shown next to the time. */
+  seen?: boolean;
   /** Given for the last line of a group, which shows the time. */
   now?: number | undefined;
 }) {
@@ -24,11 +35,22 @@ export function Line({
   const reactions = Object.values(line.reactions);
   return (
     <div
+      data-seq={line.seq}
       className={cn(
         "flex max-w-[80%] flex-col",
         mine ? "items-end self-end" : "items-start",
       )}
     >
+      {quote && (
+        <button
+          type="button"
+          onClick={(event) => scrollTo(event, quote.seq)}
+          className="mb-1 max-w-full truncate rounded-lg border-l-2 border-primary/60 bg-secondary px-2 py-1 text-left text-sm text-muted-foreground"
+        >
+          <span className="sr-only">{text.chat.quoted} </span>
+          {snippet(quote)}
+        </button>
+      )}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button below serves keyboards */}
       <p
         onClick={onPick}
@@ -98,6 +120,17 @@ export function Line({
               {REACTION_EMOJI[reaction]}
             </button>
           ))}
+          {onReply && (
+            <button
+              type="button"
+              aria-label={text.chat.reply}
+              title={text.chat.reply}
+              onClick={onReply}
+              className="flex size-9 items-center justify-center rounded-full hover:bg-secondary"
+            >
+              <Reply className="size-5" />
+            </button>
+          )}
         </fieldset>
       )}
       {line.status === "failed" && (
@@ -110,8 +143,28 @@ export function Line({
           className="px-1 pt-0.5 text-xs text-muted-foreground"
         >
           {relativeTime(line.at, now)}
+          {seen && ` · ${text.chat.seen}`}
         </time>
       )}
     </div>
   );
+}
+
+const SNIPPET_LENGTH = 60;
+
+/** A short form of a line, to show what a reply answers. */
+export function snippet(line: ChatLine): string {
+  if (line.sticker) return STICKER_EMOJI[line.sticker] ?? "";
+  const characters = [...line.text];
+  return characters.length > SNIPPET_LENGTH
+    ? `${characters.slice(0, SNIPPET_LENGTH).join("")}…`
+    : line.text;
+}
+
+/** Brings the answered line into view, in the same list of lines. */
+function scrollTo(event: MouseEvent<HTMLElement>, seq: number | undefined) {
+  event.currentTarget
+    .closest('[role="log"]')
+    ?.querySelector(`[data-seq="${seq}"]`)
+    ?.scrollIntoView({ block: "center", behavior: "smooth" });
 }

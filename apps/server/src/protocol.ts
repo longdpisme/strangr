@@ -133,8 +133,9 @@ export interface Partner {
 export type ClientMessage =
   | { type: "hello"; token: string }
   | { type: "find"; profile?: Profile; prefs?: Prefs }
-  | { type: "message"; id: string; text: string }
-  | { type: "sticker"; id: string; sticker: Sticker }
+  | { type: "message"; id: string; text: string; replyTo?: number }
+  | { type: "sticker"; id: string; sticker: Sticker; replyTo?: number }
+  | { type: "read"; seq: number }
   | { type: "react"; seq: number; reaction: Reaction | null }
   | { type: "saved" }
   | { type: "typing" }
@@ -162,8 +163,15 @@ export type ServerMessage =
   | { type: "waiting" }
   | { type: "matched"; roomId: string; partner?: Partner }
   | { type: "sent"; id: string; seq: number }
-  | { type: "message"; seq: number; text: string; at: string }
-  | { type: "sticker"; seq: number; sticker: Sticker; at: string }
+  | { type: "message"; seq: number; text: string; at: string; replyTo?: number }
+  | {
+      type: "sticker";
+      seq: number;
+      sticker: Sticker;
+      at: string;
+      replyTo?: number;
+    }
+  | { type: "read"; seq: number }
   | { type: "reaction"; seq: number; reaction: Reaction | null }
   | { type: "partner_saved"; roomId: string }
   | { type: "typing" }
@@ -190,8 +198,18 @@ export function parseClientMessage(raw: string): ParseResult {
   }
   if (!isRecord(value)) return { ok: false };
 
-  const { type, token, id, text, profile, prefs, sticker, seq, reaction } =
-    value;
+  const {
+    type,
+    token,
+    id,
+    text,
+    profile,
+    prefs,
+    sticker,
+    seq,
+    reaction,
+    replyTo,
+  } = value;
   switch (type) {
     case "find": {
       if (profile === undefined) return { ok: true, message: { type } };
@@ -214,19 +232,26 @@ export function parseClientMessage(raw: string): ParseResult {
         : { ok: false };
     case "sticker":
       if (!isValidId(id)) return { ok: false };
+      if (replyTo !== undefined && !isSeq(replyTo)) return { ok: false, id };
       return isOneOf(STICKERS, sticker)
-        ? { ok: true, message: { type, id, sticker } }
+        ? {
+            ok: true,
+            message: { type, id, sticker, ...(replyTo && { replyTo }) },
+          }
         : { ok: false, id };
+    case "read":
+      return isSeq(seq) ? { ok: true, message: { type, seq } } : { ok: false };
     case "react":
-      if (!isInteger(seq) || seq < 1) return { ok: false };
+      if (!isSeq(seq)) return { ok: false };
       if (reaction !== null && !isOneOf(REACTIONS, reaction)) {
         return { ok: false };
       }
       return { ok: true, message: { type, seq, reaction } };
     case "message":
       if (!isValidId(id)) return { ok: false };
+      if (replyTo !== undefined && !isSeq(replyTo)) return { ok: false, id };
       return isValidText(text)
-        ? { ok: true, message: { type, id, text } }
+        ? { ok: true, message: { type, id, text, ...(replyTo && { replyTo }) } }
         : { ok: false, id };
     default:
       return { ok: false };
@@ -298,6 +323,11 @@ function length(text: string): number {
 /** A whole number of years that the profile accepts. */
 export function isAge(value: unknown): value is number {
   return isInteger(value) && value >= MIN_AGE && value <= MAX_AGE;
+}
+
+/** A line's number in its room, which starts at 1. */
+function isSeq(value: unknown): value is number {
+  return isInteger(value) && value >= 1;
 }
 
 function isInteger(value: unknown): value is number {

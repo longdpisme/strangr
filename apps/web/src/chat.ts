@@ -53,9 +53,13 @@ export class Chat {
   find = (): void => this.#dispatch({ type: "find" });
   skip = (): void => this.#dispatch({ type: "skip" });
   leave = (): void => this.#dispatch({ type: "leave" });
-  send = (text: string): void => this.#dispatch({ type: "send", text });
-  sendSticker = (sticker: Sticker): void =>
-    this.#dispatch({ type: "sticker", sticker });
+  /** `replyTo` is the `seq` of the line it answers. */
+  send = (text: string, replyTo?: number): void =>
+    this.#dispatch({ type: "send", text, replyTo });
+  sendSticker = (sticker: Sticker, replyTo?: number): void =>
+    this.#dispatch({ type: "sticker", sticker, replyTo });
+  /** The user saw the other person's lines up to `seq`. */
+  markRead = (seq: number): void => this.#dispatch({ type: "read", seq });
   /** Sets, replaces or, with the same reaction again, removes mine. */
   react = (lineId: string, reaction: Reaction): void =>
     this.#dispatch({ type: "react", lineId, reaction });

@@ -158,3 +158,49 @@ test("typing is not saved, and messages it does not know change nothing", () => 
     commands: [],
   });
 });
+
+test("a reply carries the seq it answers, and is saved with it", () => {
+  const on = { ...ctx, autoSave: true };
+  const theirs: ChatEvent = {
+    type: "server",
+    message: { type: "message", seq: 1, text: "Phim gì?", at: "" },
+  };
+  const { state, commands } = run(
+    [...chatting, theirs, { type: "send", text: "Interstellar", replyTo: 1 }],
+    on,
+  );
+  expect(commands).toContainEqual({
+    type: "send",
+    message: { type: "message", id: "2", text: "Interstellar", replyTo: 1 },
+  });
+  const saved = run(
+    [{ type: "server", message: { type: "sent", id: "2", seq: 2 } }],
+    on,
+    state,
+  ).commands.find(({ type }) => type === "save");
+  expect(saved).toMatchObject({
+    chat: { lines: [{ seq: 1 }, { seq: 2, replyTo: 1 }] },
+  });
+});
+
+test("tells what was read only when it grows, and keeps what the other read", () => {
+  let { state } = run(chatting);
+  const sent: number[] = [];
+  for (const seq of [2, 2, 1, 3]) {
+    const step = reduce(state, { type: "read", seq }, ctx);
+    for (const command of step.commands) {
+      if (command.type === "send" && command.message.type === "read") {
+        sent.push(command.message.seq);
+      }
+    }
+    state = step.state;
+  }
+  expect(sent).toEqual([2, 3]);
+
+  const read = (seq: number): ChatEvent => ({
+    type: "server",
+    message: { type: "read", seq },
+  });
+  state = run([read(4), read(2)], ctx, state).state;
+  expect(state.screen).toMatchObject({ room: { readUpTo: 4 } });
+});

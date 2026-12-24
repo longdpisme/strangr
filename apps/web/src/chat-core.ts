@@ -32,6 +32,8 @@ export interface ChatLine {
   status: "pending" | "sent" | "failed";
   reactions: { me?: Reaction; stranger?: Reaction };
   at: number;
+  /** The `seq` of the line this one answers. */
+  replyTo?: number;
 }
 
 export interface Room {
@@ -48,6 +50,10 @@ export interface Room {
   partnerTypingAt: number | null;
   /** When this device last said the user was typing, since its last line. */
   typingSentAt: number | null;
+  /** The other person has seen my lines up to this `seq`. */
+  readUpTo: number;
+  /** I told them I have seen theirs up to this `seq`. */
+  readSent: number;
 }
 
 export type ChatEndReason =
@@ -87,8 +93,10 @@ export type ChatEvent =
   | { type: "find" }
   | { type: "skip" }
   | { type: "leave" }
-  | { type: "send"; text: string }
-  | { type: "sticker"; sticker: Sticker }
+  | { type: "send"; text: string; replyTo?: number | undefined }
+  | { type: "sticker"; sticker: Sticker; replyTo?: number | undefined }
+  /** The user saw the other person's lines up to `seq`. */
+  | { type: "read"; seq: number }
   | { type: "react"; lineId: string; reaction: Reaction }
   | { type: "typing" }
   | { type: "typingTimeout"; at: number }
@@ -158,6 +166,8 @@ function next(state: ChatState, event: ChatEvent, ctx: Context): Step {
     case "sticker": {
       if (screen.phase !== "chatting") return same(state);
       const id = String(state.lineCount + 1);
+      const { replyTo } = event;
+      const reply = replyTo === undefined ? {} : { replyTo };
       const line: ChatLine = {
         id,
         from: "me",
@@ -166,11 +176,12 @@ function next(state: ChatState, event: ChatEvent, ctx: Context): Step {
         status: "pending",
         reactions: {},
         at: ctx.now,
+        ...reply,
       };
       const message: ClientMessage =
         event.type === "send"
-          ? { type: "message", id, text: event.text }
-          : { type: "sticker", id, sticker: event.sticker };
+          ? { type: "message", id, text: event.text, ...reply }
+          : { type: "sticker", id, sticker: event.sticker, ...reply };
       const commands: Command[] = [{ type: "send", message }];
       // Browsers can take minutes to notice a dead connection. A missing
       // acknowledgement shows it much sooner.
@@ -222,6 +233,14 @@ function next(state: ChatState, event: ChatEvent, ctx: Context): Step {
         send({ type: "typing" }),
       );
     }
+    case "read":
+      if (screen.phase !== "chatting" || event.seq <= screen.room.readSent) {
+        return same(state);
+      }
+      return done(
+        { ...state, screen: chatting(screen.room, { readSent: event.seq }) },
+        send({ type: "read", seq: event.seq }),
+      );
     case "typingTimeout":
       return screen.phase === "chatting" &&
         screen.room.partnerTypingAt === event.at
@@ -318,6 +337,8 @@ function receive(state: ChatState, message: ServerMessage, ctx: Context): Step {
         partnerSaved: false,
         partnerTypingAt: null,
         typingSentAt: null,
+        readUpTo: 0,
+        readSent: 0,
       };
       return done(
         { ...state, screen: { phase: "chatting", room: matched } },
@@ -336,6 +357,7 @@ function receive(state: ChatState, message: ServerMessage, ctx: Context): Step {
         status: "sent",
         reactions: {},
         at: ctx.now,
+        ...(message.replyTo !== undefined && { replyTo: message.replyTo }),
       };
       return same({
         ...state,
@@ -370,6 +392,12 @@ function receive(state: ChatState, message: ServerMessage, ctx: Context): Step {
             message.reaction,
           ),
         }),
+      });
+    case "read":
+      if (!room || message.seq <= room.readUpTo) return same(state);
+      return same({
+        ...state,
+        screen: chatting(room, { readUpTo: message.seq }),
       });
     case "partner_saved":
       if (room?.id !== message.roomId) return same(state);
@@ -425,13 +453,17 @@ function withSave(before: ChatState, step: Step, ctx: Context): Step {
     partner: room.partner,
     startedAt: room.startedAt,
     endedAt: ctx.now,
-    lines: lines.map(({ from, text, sticker, reactions, at }) => ({
-      from,
-      text,
-      reactions,
-      at,
-      ...(sticker && { sticker }),
-    })),
+    lines: lines.map(
+      ({ seq, from, text, sticker, reactions, at, replyTo }) => ({
+        from,
+        text,
+        reactions,
+        at,
+        ...(seq !== undefined && { seq }),
+        ...(sticker && { sticker }),
+        ...(replyTo !== undefined && { replyTo }),
+      }),
+    ),
   };
   return { ...step, commands: [...step.commands, { type: "save", chat }] };
 }
