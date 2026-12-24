@@ -11,6 +11,13 @@ test("production refuses to start without a strong session secret", () => {
   expect(loadConfig({}).sessionSecret).toHaveLength(43);
 });
 
+test("production refuses to start without a database", () => {
+  const env = { NODE_ENV: "production", SESSION_SECRET: "s".repeat(32) };
+
+  expect(() => loadConfig(env)).toThrow("DATABASE_URL");
+  expect(loadConfig({}).databaseUrl).toBe("file:strangr.sqlite");
+});
+
 test("reads a comma-separated list of origins", () => {
   const { allowedOrigins } = loadConfig({
     ALLOWED_ORIGINS: "https://a.example, https://b.example",

@@ -7,9 +7,11 @@ const SLOW_AFTER_MS = 4_000;
 
 export function WaitingScreen({
   online,
+  limited,
   onCancel,
 }: {
   online: boolean;
+  limited: boolean;
   onCancel: () => void;
 }) {
   const [slow, setSlow] = useState(false);
@@ -23,14 +25,17 @@ export function WaitingScreen({
     };
   }, [online]);
 
-  const offlineText = slow ? text.waiting.slow : text.waiting.connecting;
+  function status(): string {
+    if (!online) return slow ? text.waiting.slow : text.waiting.connecting;
+    return limited ? text.waiting.limited : text.waiting.title;
+  }
 
   return (
     <div className="flex flex-1 flex-col p-6">
       <div className="my-auto flex flex-col items-center gap-8 text-center">
         <TwoCircles seeking />
         <p role="status" className="text-lg font-semibold text-balance">
-          {online ? text.waiting.title : offlineText}
+          {status()}
         </p>
       </div>
       <Button

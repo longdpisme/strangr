@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Why Render and Turso: docs/decision-0003-render-turso.md
+services:
+  - type: web
+    name: strangr
+    runtime: docker
+    # Without this line Render picks a paid plan.
+    plan: free
+    region: singapore
+    branch: main
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: SESSION_SECRET
+        generateValue: true
+      # Cloudflare, in front of Render, sets this and rejects forged values.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # From Turso. Render asks for these once, when the service is created.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_AUTH_TOKEN
+        sync: false

@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
+import type { ChatState } from "../chat.ts";
 import { text } from "../vi.ts";
 import { TwoCircles } from "./two-circles.tsx";
 
 const AGE_KEY = "strangr.ageConfirmed";
 
 export function StartScreen({
-  replaced,
+  notice,
   onFind,
 }: {
-  replaced: boolean;
+  notice: ChatState["notice"];
   onFind: () => void;
 }) {
   const [adult, setAdult] = useState(
@@ -40,9 +41,9 @@ export function StartScreen({
         </ul>
       </div>
       <div className="flex flex-col gap-3">
-        {replaced && (
+        {notice && (
           <p role="status" className="rounded-md bg-secondary p-3 text-sm">
-            {text.start.replaced}
+            {text.start.notice[notice]}
           </p>
         )}
         <label

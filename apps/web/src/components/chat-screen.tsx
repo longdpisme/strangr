@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea.tsx";
 import { cn } from "@/lib/utils.ts";
 import type { Chat, ChatLine, ChatState } from "../chat.ts";
 import { text } from "../vi.ts";
+import { ChatMenu } from "./chat-menu.tsx";
 
 export function ChatScreen({ chat, state }: { chat: Chat; state: ChatState }) {
   return (
@@ -13,9 +14,7 @@ export function ChatScreen({ chat, state }: { chat: Chat; state: ChatState }) {
       <header className="flex items-center gap-3 border-b py-2 pr-2 pl-4">
         <span aria-hidden className="size-3 rounded-full bg-stranger-mark" />
         <h1 className="flex-1 font-semibold">{text.chat.stranger}</h1>
-        <Button variant="ghost" className="h-11" onClick={() => chat.leave()}>
-          {text.chat.leave}
-        </Button>
+        <ChatMenu chat={chat} endReason={state.endReason} />
       </header>
       <Lines lines={state.lines} endReason={state.endReason} />
       <footer className="border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

@@ -21,7 +21,7 @@ Một container chạy một server Fastify, phục vụ cả API, WebSocket và
 - `apps/web`: giao diện, import kiểu từ `protocol.ts` để hai bên không lệch nhau.
 - Hai app dùng chung npm workspaces và một lockfile ở gốc repo.
 
-Hai interface theo [decision-0001](decision-0001-sqlite.md): `Matchmaker` (hàng đợi, phòng; trong bộ nhớ) và `SafetyStore` (báo cáo, chặn, cấm; SQLite qua thư viện `@libsql/client`, dùng file khi chạy trên máy và Turso khi deploy). `SafetyStore` là bất đồng bộ; danh sách chặn của một phiên được nạp khi kết nối, nên ghép cặp và nhắn tin không phải chờ mạng.
+Hai interface theo [decision-0001](decision-0001-sqlite.md): `Matchmaker` (hàng đợi, phòng; trong bộ nhớ) và `SafetyStore` (báo cáo, chặn, cấm; SQLite qua thư viện `@libsql/client`, dùng file khi chạy trên máy và Turso khi deploy). `SafetyStore` là bất đồng bộ; danh sách chặn của một phiên được nạp khi kết nối, còn danh sách cấm được nạp lại mỗi phút, nên ghép cặp và nhắn tin không phải chờ mạng. Không đọc được dữ liệu thì không cho kết nối mới (mã đóng `1011`).
 
 ### Phiên ẩn danh
 
@@ -67,7 +67,9 @@ Mỗi thông điệp là một JSON có `type`. Thông điệp đầu tiên ph�
 | `ended {roomId, reason}` | `left` hoặc `disconnected` |
 | `error {code, id?}` | `invalid_message`, `invalid_state`, `rate_limited`; `id` là tin bị từ chối |
 
-Mã đóng kết nối: `4001` bị thay bởi kết nối khác, `4003` token sai, hết hạn hoặc không gửi `hello` kịp, `4004` bị cấm, `1012` server khởi động lại.
+Vượt giới hạn khi `find` hoặc `skip`: nhận `error` không có `id`, và client tự tìm lại sau 5 giây.
+
+Mã đóng kết nối: `1011` lỗi server, `4001` bị thay bởi kết nối khác, `4003` token sai, hết hạn hoặc không gửi `hello` kịp, `4004` bị cấm, `1012` server khởi động lại.
 
 Trạng thái của một kết nối:
 
@@ -116,8 +118,9 @@ stateDiagram-v2
 | Kích thước một thông điệp | 8 KB |
 
 - WebSocket chỉ nhận `Origin` trùng tên miền của server hoặc nằm trong `ALLOWED_ORIGINS`, hoặc không có `Origin` (app di động).
-- Ba báo cáo từ ba IP khác nhau trong 24 giờ thì phiên bị cấm 24 giờ.
-- Quản trị viên xem báo cáo, cấm và gỡ cấm bằng lệnh `npm run admin`, chạy từ máy của mình và nối thẳng tới Turso. Lệnh cấm này áp dụng cho phiên và có thể kèm IP.
+- Ba báo cáo từ ba IP khác nhau trong 24 giờ thì phiên bị cấm 24 giờ và bị ngắt kết nối ngay.
+- Quản trị viên xem báo cáo, cấm và gỡ cấm bằng lệnh `npm run admin`, chạy từ máy của mình và nối thẳng tới Turso. Lệnh cấm này áp dụng cho phiên và có thể kèm IP, có hiệu lực trong vòng một phút.
+- IP lấy từ header ghi trong `CLIENT_IP_HEADER`, vì phía trước server có proxy của nơi deploy. Một dải IPv6 /64 tính là một IP.
 - IP chỉ được lưu dưới dạng băm HMAC, cùng thời hạn với báo cáo hoặc lệnh cấm.
 
 Giới hạn đã biết: xóa dữ liệu trình duyệt sẽ tạo ID mới, nên chặn và cấm theo phiên có thể bị né. Cấm theo IP chặt hơn nhưng có thể ảnh hưởng người dùng chung mạng, vì vậy không tự động.
@@ -125,7 +128,7 @@ Giới hạn đã biết: xóa dữ liệu trình duyệt sẽ tạo ID mới, n
 ### Dữ liệu SQLite
 
 - `reports`: phòng, ID và IP băm của hai bên, lý do, ghi chú, đoạn chat (JSON), thời điểm.
-- `blocks`: người chặn, người bị chặn, thời điểm.
+- `blocks`: người chặn, người bị chặn, thời điểm. Tự xóa sau 30 ngày, vì phiên cũng chỉ dài 30 ngày.
 - `bans`: loại (`session` hoặc `ip`), giá trị, lý do, hết hạn.
 
 ### Giao diện
@@ -155,7 +158,7 @@ Một trang, bốn trạng thái. Công nghệ: xem [decision-0002](decision-000
 
 Render và Turso, đều miễn phí và không cần thẻ. Xem [decision-0003](decision-0003-render-turso.md).
 
-Biến môi trường: `SESSION_SECRET`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `HOST`, `PORT`. `SESSION_SECRET` dài ít nhất 32 ký tự và bắt buộc khi `NODE_ENV=production`; khi chạy trên máy mà bỏ trống thì server tự tạo, và phiên mất sau mỗi lần khởi động lại.
+Biến môi trường: `SESSION_SECRET`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `CLIENT_IP_HEADER`, `ALLOWED_ORIGINS`, `HOST`, `PORT`. `SESSION_SECRET` dài ít nhất 32 ký tự và bắt buộc khi `NODE_ENV=production`; khi chạy trên máy mà bỏ trống thì server tự tạo, và phiên mất sau mỗi lần khởi động lại. `DATABASE_URL` cũng bắt buộc khi `NODE_ENV=production`; trên máy thì mặc định là file `apps/server/strangr.sqlite`.
 
 Server ngủ sau 15 phút không có ai dùng. Người đầu tiên vào lại sẽ thấy trang chờ của Render khoảng một phút. Nếu trang đang mở sẵn thì sau 4 giây chờ sẽ hiện "Đang khởi động server, có thể mất một phút...".
 
@@ -172,15 +175,15 @@ Chat:
 
 An toàn:
 
-- [ ] Người đã chặn nhau không bao giờ được ghép, kể cả sau khi server khởi động lại.
-- [ ] Báo cáo lưu đúng 50 tin gần nhất và tự xóa sau 30 ngày.
-- [ ] Không có báo cáo thì không có tin nhắn nào trong SQLite hay trong log.
-- [ ] Phiên bị cấm không kết nối được; hết hạn cấm thì kết nối lại được.
-- [ ] Vượt mỗi giới hạn ở bảng trên thì nhận `rate_limited` hoặc bị từ chối kết nối.
+- [x] Người đã chặn nhau không bao giờ được ghép, kể cả sau khi server khởi động lại.
+- [x] Báo cáo lưu đúng 50 tin gần nhất và tự xóa sau 30 ngày.
+- [x] Không có báo cáo thì không có tin nhắn nào trong SQLite hay trong log.
+- [x] Phiên bị cấm không kết nối được; hết hạn cấm thì kết nối lại được.
+- [x] Vượt mỗi giới hạn ở bảng trên thì nhận `rate_limited` hoặc bị từ chối kết nối.
 
 Giao diện và deploy:
 
-- [ ] Test trình duyệt với hai cửa sổ đi hết luồng: tìm, chat, bỏ qua, báo cáo.
+- [x] Test trình duyệt với hai cửa sổ đi hết luồng: tìm, chat, bỏ qua, báo cáo.
 - [x] Dùng được ở màn hình rộng 360 px.
 - [ ] Bàn phím ảo không che ô nhập, thử trên điện thoại thật.
 - [ ] Deploy bản mới hoặc server ngủ rồi thức dậy không làm mất báo cáo, chặn và cấm; client tự nối lại.

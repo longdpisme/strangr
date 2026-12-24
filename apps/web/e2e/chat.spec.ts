@@ -30,6 +30,11 @@ async function openPair(browser: Browser): Promise<[Page, Page]> {
   return [a, b];
 }
 
+async function openMenu(page: Page, item: string): Promise<void> {
+  await page.getByRole("button", { name: "Tùy chọn" }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 test("two people find each other, chat, skip and leave", async ({
   browser,
 }) => {
@@ -50,7 +55,7 @@ test("two people find each other, chat, skip and leave", async ({
   const c = await openAs(browser);
   await search(c);
   await expect(a.getByLabel("Nhập tin nhắn")).toBeVisible();
-  await a.getByRole("button", { name: "Rời đi" }).click();
+  await openMenu(a, "Rời đi");
   await expect(a.getByRole("button", { name: "Tìm người lạ" })).toBeEnabled();
   await c.close();
   await b.close();
@@ -101,6 +106,32 @@ test("long text never widens a 360 px screen", async ({ browser }) => {
     expect(width).toBe(360);
     await expect(page.getByLabel("Nhập tin nhắn")).toBeInViewport();
   }
+  await a.close();
+  await b.close();
+});
+
+test("reporting ends the chat and says what happens", async ({ browser }) => {
+  const [a, b] = await openPair(browser);
+  await openMenu(a, "Báo cáo");
+  const submit = a.getByRole("button", { name: "Gửi báo cáo" });
+  await expect(submit).toBeDisabled();
+  await a.getByRole("radio", { name: "Quảng cáo hoặc lừa đảo" }).check();
+  await a.getByLabel("Ghi chú (không bắt buộc)").fill("Bán hàng");
+  await submit.click();
+
+  await expect(a.getByRole("log")).toContainText("Đã gửi báo cáo");
+  // The reported person must not learn why the chat ended.
+  await expect(b.getByRole("log")).toContainText("Người lạ đã rời đi.");
+  await a.close();
+  await b.close();
+});
+
+test("blocking works after the other person left", async ({ browser }) => {
+  const [a, b] = await openPair(browser);
+  await openMenu(b, "Rời đi");
+  await expect(a.getByRole("log")).toContainText("Người lạ đã rời đi.");
+  await openMenu(a, "Chặn");
+  await expect(a.getByRole("log")).toContainText("Đã chặn.");
   await a.close();
   await b.close();
 });

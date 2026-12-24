@@ -1,4 +1,4 @@
-/** Messages exchanged over /ws. The contract is described in docs/spec-chat.md. */
+/** Shared with every client. The contract is described in docs/spec-chat.md. */
 
 export const MAX_TEXT_LENGTH = 1000;
 const MAX_ID_LENGTH = 64;
@@ -12,7 +12,19 @@ export type ClientMessage =
 
 export type EndReason = "left" | "disconnected";
 
-export type ErrorCode = "invalid_message" | "invalid_state";
+export type ErrorCode = "invalid_message" | "invalid_state" | "rate_limited";
+
+export const REPORT_REASONS = [
+  "minor",
+  "sexual",
+  "harassment",
+  "spam",
+  "other",
+] as const;
+
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export const MAX_NOTE_LENGTH = 500;
 
 export type ServerMessage =
   | { type: "ready" }
@@ -24,9 +36,11 @@ export type ServerMessage =
   | { type: "error"; code: ErrorCode; id?: string };
 
 export const CloseCode = {
+  internalError: 1011,
   serviceRestart: 1012,
   replaced: 4001,
   unauthorized: 4003,
+  banned: 4004,
 } as const;
 
 export type ParseResult =

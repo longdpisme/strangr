@@ -1,4 +1,3 @@
-import type { FastifyInstance } from "fastify";
 import { WebSocket } from "ws";
 import type { ServerMessage } from "../src/protocol.ts";
 
@@ -9,8 +8,8 @@ export class TestClient {
   readonly #inbox: ServerMessage[] = [];
   #wake = () => {};
 
-  constructor(url: string, origin?: string) {
-    this.socket = new WebSocket(url, origin === undefined ? {} : { origin });
+  constructor(url: string, headers: Record<string, string> = {}) {
+    this.socket = new WebSocket(url, { headers });
     this.closed = new Promise((resolve) => {
       this.socket.once("close", resolve);
     });
@@ -34,13 +33,4 @@ export class TestClient {
     }
     return this.#inbox.shift() as ServerMessage;
   }
-}
-
-export async function createToken(app: FastifyInstance): Promise<string> {
-  const response = await app.inject({
-    method: "POST",
-    url: "/api/sessions",
-    payload: { ageConfirmed: true },
-  });
-  return response.json().token;
 }

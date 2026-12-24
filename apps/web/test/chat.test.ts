@@ -5,6 +5,10 @@ import type { ConnectionEvents } from "../src/connection.ts";
 
 let connections: { events: ConnectionEvents; sent: ClientMessage[] }[];
 let chat: Chat;
+const safety = {
+  block: vi.fn(async () => {}),
+  report: vi.fn(async () => {}),
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -14,9 +18,9 @@ beforeEach(() => {
     connections.push({ events, sent });
     return {
       send: (message) => sent.push(message),
-      close: () => events.closed({ replaced: false }),
+      close: () => events.closed("lost"),
     };
-  });
+  }, safety);
 });
 
 afterEach(() => {
@@ -70,7 +74,7 @@ test("a line stays pending until the server confirms or rejects it", () => {
 test("losing the connection ends the chat and does not reconnect", () => {
   startChatting();
   chat.send("lost");
-  server().events.closed({ replaced: false });
+  server().events.closed("lost");
 
   expect(chat.getState()).toMatchObject({
     phase: "ended",
@@ -93,7 +97,7 @@ test("keeps searching through failures, waiting at most 15 seconds", () => {
   chat.find();
   for (let attempt = 1; attempt <= 8; attempt++) {
     expect(connections).toHaveLength(attempt);
-    server().events.closed({ replaced: false });
+    server().events.closed("lost");
     expect(chat.getState().phase).toBe("waiting");
     vi.advanceTimersByTime(15_000);
   }
@@ -104,7 +108,7 @@ test("keeps searching through failures, waiting at most 15 seconds", () => {
 
 test("cancelling while offline stops reconnecting", () => {
   chat.find();
-  server().events.closed({ replaced: false });
+  server().events.closed("lost");
   chat.leave();
 
   vi.advanceTimersByTime(60_000);
@@ -114,9 +118,12 @@ test("cancelling while offline stops reconnecting", () => {
 
 test("stops when another tab takes over", () => {
   startChatting();
-  server().events.closed({ replaced: true });
+  server().events.closed("replaced");
 
-  expect(chat.getState()).toMatchObject({ phase: "start", replaced: true });
+  expect(chat.getState()).toMatchObject({
+    phase: "start",
+    notice: "replaced",
+  });
 });
 
 test("ignores what still arrives from a room that was left", () => {
@@ -136,4 +143,42 @@ test("ignores a match that arrives after cancelling", () => {
   server().events.message({ type: "matched", roomId: "r1" });
 
   expect(chat.getState().phase).toBe("start");
+});
+
+test("a ban sends the user back to the start and stops searching", () => {
+  chat.find();
+  server().events.closed("banned");
+
+  vi.advanceTimersByTime(60_000);
+  expect(connections).toHaveLength(1);
+  expect(chat.getState()).toMatchObject({ phase: "start", notice: "banned" });
+});
+
+test("searches again by itself after the server says to slow down", () => {
+  startChatting();
+  chat.skip();
+  server().events.message({ type: "error", code: "rate_limited" });
+  expect(chat.getState()).toMatchObject({ phase: "waiting", limited: true });
+
+  vi.advanceTimersByTime(5_000);
+  expect(server().sent.at(-1)).toEqual({ type: "find" });
+  server().events.message({ type: "waiting" });
+  expect(chat.getState().limited).toBe(false);
+});
+
+test("a chat can be reported after it ended", async () => {
+  startChatting("r1");
+  server().events.message({ type: "ended", roomId: "r1", reason: "left" });
+  await chat.report("spam", "note");
+
+  expect(safety.report).toHaveBeenCalledWith("r1", "spam", "note");
+  expect(chat.getState().endReason).toBe("reported");
+});
+
+test("a failed block leaves the chat open", async () => {
+  startChatting();
+  safety.block.mockRejectedValueOnce(new Error("offline"));
+
+  await expect(chat.block()).rejects.toThrow("offline");
+  expect(chat.getState().phase).toBe("chatting");
 });
