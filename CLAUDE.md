@@ -48,6 +48,7 @@ npm run admin -- reports   # xem báo cáo; chạy không tham số để xem c�
 - Component trong `apps/web/src/components/ui` lấy từ shadcn/ui, giữ gần bản gốc.
 - Mọi chuỗi hiển thị nằm trong `apps/web/src/vi.ts`.
 - Không ghi nội dung tin nhắn vào log.
+- Trạng thái là union có `kind` và `switch` đủ nhánh; logic là hàm thuần, class chỉ để giữ tài nguyên; interface chỉ khi có hai cài đặt. Xem `docs/decision-0005-adt-functional-core.md`.
 
 ## Khi chưa rõ
 
