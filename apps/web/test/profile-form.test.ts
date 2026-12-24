@@ -9,14 +9,13 @@ test("turns a filled form into a search, trimming the text", () => {
     ...form,
     profile: { ...form.profile, nickname: "  Mèo ", slogan: " hi " },
     age: "24",
-    ageMin: "20",
-    ageMax: "30",
+    prefs: { ...form.prefs, ageMin: 20, ageMax: 30, meet: "female" },
   });
   expect(result).toEqual({
     ok: true,
     search: {
       profile: { ...form.profile, nickname: "Mèo", slogan: "hi", age: 24 },
-      prefs: { ageMin: 20, ageMax: 30, anyLanguage: false },
+      prefs: { ageMin: 20, ageMax: 30, anyLanguage: false, meet: "female" },
     },
   });
 });
@@ -32,16 +31,10 @@ test("leaves the age out when it is empty, and names a blank nickname", () => {
   expect(result.search.profile.nickname).toBe(defaultSearch().profile.nickname);
 });
 
-test("reports a wrong age and a wrong range apart", () => {
+test("refuses an age under 18", () => {
   expect(readForm({ ...form, age: "17" })).toEqual({
     ok: false,
     ageError: true,
-    rangeError: false,
-  });
-  expect(readForm({ ...form, ageMin: "40", ageMax: "30" })).toEqual({
-    ok: false,
-    ageError: false,
-    rangeError: true,
   });
 });
 

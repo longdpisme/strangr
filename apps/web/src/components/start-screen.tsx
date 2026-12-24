@@ -1,20 +1,26 @@
+import { MEET, type Meet } from "@strangr/server/protocol";
 import { Menu } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
 import type { Notice } from "../chat-core.ts";
 import { text } from "../vi.ts";
+import { Choice } from "./form-parts.tsx";
 import { TwoCircles } from "./two-circles.tsx";
 
 const AGE_KEY = "strangr.ageConfirmed";
 
 export function StartScreen({
   notice,
+  meet,
+  onMeet,
   onFind,
   onEditProfile,
   onOpenSaved,
 }: {
   notice: Notice | null;
+  meet: Meet;
+  onMeet: (meet: Meet) => void;
   onFind: () => void;
   onEditProfile: () => void;
   onOpenSaved: () => void;
@@ -66,6 +72,16 @@ export function StartScreen({
             {text.start.notice[notice]}
           </p>
         )}
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold">{text.start.meet}</p>
+          <Choice
+            name={text.start.meet}
+            items={MEET}
+            value={meet}
+            label={(item) => text.meet[item]}
+            onChange={onMeet}
+          />
+        </div>
         <label
           htmlFor="age"
           className="flex min-h-11 cursor-pointer items-center gap-3"

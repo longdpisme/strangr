@@ -1,3 +1,4 @@
+import type { Meet } from "@strangr/server/protocol";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Chat, ChatState } from "./chat.ts";
 import { ChatScreen } from "./components/chat-screen.tsx";
@@ -10,6 +11,7 @@ import {
   loadSearch,
   type Search,
   saveSearch,
+  withMeet,
 } from "./profile.ts";
 
 export function App({ chat }: { chat: Chat }) {
@@ -18,18 +20,29 @@ export function App({ chat }: { chat: Chat }) {
   /** Where to go after the profile screen, when it is open. */
   const [editing, setEditing] = useState<"start" | "find" | null>(null);
   const [savedOpen, setSavedOpen] = useState(false);
+  /** Picked on the start screen before there is a profile to keep it in. */
+  const [firstMeet, setFirstMeet] = useState<Meet>("any");
   useVisibleHeight();
 
   useEffect(() => {
     if (search) chat.setSearch(search);
   }, [chat, search]);
 
-  function save(saved: Search): void {
+  function keep(saved: Search): void {
     saveSearch(saved);
     setSearch(saved);
     chat.setSearch(saved);
+  }
+
+  function save(saved: Search): void {
+    keep(saved);
     if (editing === "find") chat.find();
     setEditing(null);
+  }
+
+  function setMeet(meet: Meet): void {
+    if (search) keep(withMeet(search, meet));
+    else setFirstMeet(meet);
   }
 
   return (
@@ -38,9 +51,11 @@ export function App({ chat }: { chat: Chat }) {
         chat={chat}
         state={state}
         search={search}
+        meet={search?.prefs.meet ?? firstMeet}
         editing={editing}
         onEdit={setEditing}
         onSave={save}
+        onMeet={setMeet}
         onOpenSaved={() => setSavedOpen(true)}
       />
       <SavedDrawer open={savedOpen} onOpenChange={setSavedOpen} />
@@ -52,27 +67,36 @@ function Screen({
   chat,
   state,
   search,
+  meet,
   editing,
   onEdit,
   onSave,
+  onMeet,
   onOpenSaved,
 }: {
   chat: Chat;
   state: ChatState;
   search: Search | null;
+  meet: Meet;
   editing: "start" | "find" | null;
   onEdit: (next: "start" | "find") => void;
   onSave: (search: Search) => void;
+  onMeet: (meet: Meet) => void;
   onOpenSaved: () => void;
 }) {
   const { screen } = state;
   switch (screen.phase) {
     case "start":
       return editing ? (
-        <ProfileScreen initial={search ?? defaultSearch()} onSave={onSave} />
+        <ProfileScreen
+          initial={search ?? withMeet(defaultSearch(), meet)}
+          onSave={onSave}
+        />
       ) : (
         <StartScreen
           notice={screen.notice}
+          meet={meet}
+          onMeet={onMeet}
           onFind={() => (search ? chat.find() : onEdit("find"))}
           onEditProfile={() => onEdit("start")}
           onOpenSaved={onOpenSaved}
@@ -83,6 +107,11 @@ function Screen({
         <WaitingScreen
           online={state.link.kind === "online"}
           limited={screen.limited}
+          filtering={meet !== "any"}
+          onMeetAnyone={() => {
+            onMeet("any");
+            chat.searchAgain();
+          }}
           onCancel={() => chat.leave()}
         />
       );

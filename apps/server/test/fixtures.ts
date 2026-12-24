@@ -15,7 +15,12 @@ export const profile: Profile = {
   topics: ["music", "movies"],
 };
 
-export const prefs: Prefs = { ageMin: 20, ageMax: 30, anyLanguage: false };
+export const prefs: Prefs = {
+  ageMin: 20,
+  ageMax: 30,
+  anyLanguage: false,
+  meet: "any",
+};
 
 /** Short forms for matchmaker tests; `get` gives the one in use. */
 export function matchmakerHelpers(get: () => MemoryMatchmaker) {

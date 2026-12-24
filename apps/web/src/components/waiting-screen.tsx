@@ -6,18 +6,35 @@ import { TwoCircles } from "./two-circles.tsx";
 const SLOW_AFTER_MS = 4_000;
 /** When the server starts to relax the match (docs/spec-profile.md). */
 const WIDEN_AFTER_MS = 10_000;
+/** When to suggest dropping the gender filter (docs/decision-0006). */
+const FEW_AFTER_MS = 30_000;
 
 export function WaitingScreen({
   online,
   limited,
+  filtering,
+  onMeetAnyone,
   onCancel,
 }: {
   online: boolean;
   limited: boolean;
+  /** Only people of one gender will do. */
+  filtering: boolean;
+  onMeetAnyone: () => void;
   onCancel: () => void;
 }) {
   const [slow, setSlow] = useState(false);
   const [widened, setWidened] = useState(false);
+  const [few, setFew] = useState(false);
+
+  useEffect(() => {
+    if (!online || !filtering) return;
+    const timer = setTimeout(() => setFew(true), FEW_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      setFew(false);
+    };
+  }, [online, filtering]);
 
   useEffect(() => {
     if (!online) return;
@@ -53,6 +70,14 @@ export function WaitingScreen({
           <p className="-mt-6 text-muted-foreground">
             {widened ? text.waiting.widening : text.waiting.fitting}
           </p>
+        )}
+        {online && few && (
+          <div className="flex flex-col items-center gap-3">
+            <p className="text-sm text-muted-foreground">{text.waiting.few}</p>
+            <Button variant="outline" onClick={onMeetAnyone}>
+              {text.waiting.meetAnyone}
+            </Button>
+          </div>
         )}
       </div>
       <Button

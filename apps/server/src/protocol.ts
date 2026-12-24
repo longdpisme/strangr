@@ -102,6 +102,12 @@ export const MAX_SLOGAN_LENGTH = 60;
 export const MIN_AGE = 18;
 export const MAX_AGE = 99;
 
+export const GENDERS = ["male", "female"] as const;
+/** Who someone wants to meet; `any` also meets people who did not say. */
+export const MEET = ["male", "female", "any"] as const;
+export type Gender = (typeof GENDERS)[number];
+export type Meet = (typeof MEET)[number];
+
 export const MAX_LANGUAGES = 3;
 export const MAX_TOPICS = 5;
 
@@ -121,6 +127,7 @@ export interface Profile {
   slogan: string;
   avatar: Avatar;
   age?: number;
+  gender?: Gender;
   languages: Language[];
   topics: Topic[];
 }
@@ -130,6 +137,7 @@ export interface Prefs {
   ageMin: number;
   ageMax: number;
   anyLanguage: boolean;
+  meet: Meet;
 }
 
 /** What the other person sees after a match. */

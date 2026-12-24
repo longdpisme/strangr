@@ -25,6 +25,7 @@ describe("find with a profile", () => {
       profile: {
         nickname: "Cáo",
         avatar: "dragon",
+        gender: "robot",
         languages: ["vi", "ja"],
         topics: ["music", "chess", "music"],
       },
@@ -40,8 +41,20 @@ describe("find with a profile", () => {
           languages: ["vi"],
           topics: ["music"],
         },
-        prefs: { ageMin: 18, ageMax: 99, anyLanguage: false },
+        prefs: { ageMin: 18, ageMax: 99, anyLanguage: false, meet: "any" },
       },
+    });
+  });
+
+  test("keeps a known gender and the choice of who to meet", () => {
+    const result = parse({
+      type: "find",
+      profile: { ...profile, gender: "female" },
+      prefs: { ...prefs, meet: "male" },
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      message: { profile: { gender: "female" }, prefs: { meet: "male" } },
     });
   });
 
@@ -63,6 +76,7 @@ describe("find with a profile", () => {
       "anyLanguage that is not true or false",
       { profile, prefs: { anyLanguage: "yes" } },
     ],
+    ["an unknown choice of who to meet", { profile, prefs: { meet: "robot" } }],
   ])("refuses %s", (_name, fields) => {
     expect(parse({ type: "find", ...fields }).ok).toBe(false);
   });

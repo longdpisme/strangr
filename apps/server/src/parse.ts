@@ -5,6 +5,7 @@
 import {
   AVATARS,
   type ClientMessage,
+  GENDERS,
   isAge,
   LANGUAGES,
   MAX_AGE,
@@ -13,6 +14,7 @@ import {
   MAX_SLOGAN_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_TOPICS,
+  MEET,
   MIN_AGE,
   type Prefs,
   type Profile,
@@ -110,7 +112,7 @@ function isValidText(text: unknown): text is string {
 
 function parseProfile(value: unknown): Profile | null {
   if (!isRecord(value)) return null;
-  const { nickname, slogan, avatar, age, languages, topics } = value;
+  const { nickname, slogan, avatar, age, gender, languages, topics } = value;
   const name = cleanText(nickname);
   const motto = slogan === undefined ? "" : cleanText(slogan);
   if (name === null || name === "" || length(name) > MAX_NICKNAME_LENGTH) {
@@ -130,6 +132,7 @@ function parseProfile(value: unknown): Profile | null {
     // Codes that a newer client knows are ignored, not refused.
     avatar: isOneOf(AVATARS, avatar) ? avatar : "cat",
     ...(isAge(age) && { age }),
+    ...(isOneOf(GENDERS, gender) && { gender }),
     languages: known(languages, LANGUAGES),
     topics: known(topics ?? [], TOPICS),
   };
@@ -137,13 +140,26 @@ function parseProfile(value: unknown): Profile | null {
 
 function parsePrefs(value: unknown): Prefs | null {
   if (value === undefined) {
-    return { ageMin: MIN_AGE, ageMax: MAX_AGE, anyLanguage: false };
+    return {
+      ageMin: MIN_AGE,
+      ageMax: MAX_AGE,
+      anyLanguage: false,
+      meet: "any",
+    };
   }
   if (!isRecord(value)) return null;
-  const { ageMin = MIN_AGE, ageMax = MAX_AGE, anyLanguage = false } = value;
+  const {
+    ageMin = MIN_AGE,
+    ageMax = MAX_AGE,
+    anyLanguage = false,
+    meet = "any",
+  } = value;
   if (!isAge(ageMin) || !isAge(ageMax) || ageMin > ageMax) return null;
   if (typeof anyLanguage !== "boolean") return null;
-  return { ageMin, ageMax, anyLanguage };
+  // Unlike other codes, an unknown choice is refused: meeting anyone instead
+  // would break what the user asked for (docs/decision-0006).
+  if (!isOneOf(MEET, meet)) return null;
+  return { ageMin, ageMax, anyLanguage, meet };
 }
 
 /** Trims and drops control characters; null when it is not a string. */

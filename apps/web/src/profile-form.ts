@@ -2,40 +2,27 @@
  * The profile form as data: what the inputs hold, and the search it gives
  * once checked (docs/spec-profile.md, docs/decision-0005).
  */
-import { isAge, type Profile } from "@strangr/server/protocol";
+import { isAge, type Prefs, type Profile } from "@strangr/server/protocol";
 import type { Search } from "./profile.ts";
 import { text } from "./vi.ts";
 
-/** Numbers stay text while typed, so that a half-typed value is kept. */
+/** The age stays text while typed, so that a half-typed value is kept. */
 export interface ProfileForm {
   profile: Profile;
   age: string;
-  ageMin: string;
-  ageMax: string;
-  anyLanguage: boolean;
+  prefs: Prefs;
 }
 
 export type FormResult =
-  | { ok: true; search: Search }
-  | { ok: false; ageError: boolean; rangeError: boolean };
+  { ok: true; search: Search } | { ok: false; ageError: true };
 
 export function toForm({ profile, prefs }: Search): ProfileForm {
-  return {
-    profile,
-    age: profile.age?.toString() ?? "",
-    ageMin: String(prefs.ageMin),
-    ageMax: String(prefs.ageMax),
-    anyLanguage: prefs.anyLanguage,
-  };
+  return { profile, age: profile.age?.toString() ?? "", prefs };
 }
 
 export function readForm(form: ProfileForm): FormResult {
   const age = form.age.trim() === "" ? undefined : Number(form.age);
-  const ageMin = Number(form.ageMin);
-  const ageMax = Number(form.ageMax);
-  const ageError = age !== undefined && !isAge(age);
-  const rangeError = !isAge(ageMin) || !isAge(ageMax) || ageMin > ageMax;
-  if (ageError || rangeError) return { ok: false, ageError, rangeError };
+  if (age !== undefined && !isAge(age)) return { ok: false, ageError: true };
   const { age: _old, ...rest } = form.profile;
   return {
     ok: true,
@@ -46,7 +33,7 @@ export function readForm(form: ProfileForm): FormResult {
         slogan: rest.slogan.trim(),
         ...(age !== undefined && { age }),
       },
-      prefs: { ageMin, ageMax, anyLanguage: form.anyLanguage },
+      prefs: form.prefs,
     },
   };
 }
