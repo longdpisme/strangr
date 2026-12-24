@@ -52,6 +52,11 @@ export const text = {
     failed: "Chưa gửi được",
     findNext: "Tìm người mới",
     typing: (name: string) => `${name} đang gõ...`,
+    reply: "Trả lời",
+    replyingTo: "Đang trả lời:",
+    quoted: "Trả lời tin:",
+    cancelReply: "Bỏ trả lời",
+    seen: "Đã xem",
     sound: "Âm thanh tin mới",
     ended: {
       left: "Người lạ đã rời đi.",

@@ -93,9 +93,11 @@ function summarize(report: Report): string {
 }
 
 function describe(report: Report): string {
-  const lines = report.lines.map(
-    ({ from, text, at }) => `[${at}] ${from}: ${printable(text)}`,
-  );
+  const lines = report.lines.map(({ seq, from, text, at, replyTo }) => {
+    const number = seq === undefined ? "" : `#${seq} `;
+    const reply = replyTo === undefined ? "" : `(↩ #${replyTo}) `;
+    return `${number}[${at}] ${from}: ${reply}${printable(text)}`;
+  });
   const profiles = Object.entries(report.profiles).map(
     ([who, { nickname, slogan, avatar }]) =>
       `${who}: ${printable(nickname)} (${avatar}) "${printable(slogan)}"`,

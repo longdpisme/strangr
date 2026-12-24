@@ -16,7 +16,13 @@ export default defineConfig({
   webServer: {
     command: "npm start",
     cwd: "../..",
-    env: { PORT: String(PORT), DATABASE_URL: ":memory:" },
+    env: {
+      PORT: String(PORT),
+      DATABASE_URL: ":memory:",
+      // Lets each person in a test have their own address, so that the
+      // limits for each address do not add up over the whole run.
+      CLIENT_IP_HEADER: "x-test-client-ip",
+    },
     url: `http://127.0.0.1:${PORT}/health`,
   },
   // The server pairs whoever is waiting, so parallel tests would mix.

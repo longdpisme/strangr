@@ -1,7 +1,7 @@
 import type { Reaction } from "@strangr/server/protocol";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
-import type { Chat } from "../chat.ts";
+import type { Chat, ChatLine } from "../chat.ts";
 import type { ChatEndReason, Room } from "../chat-core.ts";
 import { AVATAR_EMOJI } from "../profile.ts";
 import { groupEnds } from "../time.ts";
@@ -22,8 +22,12 @@ export function ChatScreen({
   /** Null while the chat is open. */
   endReason: ChatEndReason | null;
 }) {
-  const { partner } = room;
-  useNewMessageAlert(room.lines);
+  const { partner, lines } = room;
+  /** The `seq` of the line being answered. */
+  const [replyTo, setReplyTo] = useState<number | null>(null);
+  const replying = lines.find(({ seq }) => seq === replyTo) ?? null;
+  useNewMessageAlert(lines);
+  useReadReceipts(chat, lines, endReason === null);
   return (
     <>
       <header className="flex items-center gap-3 border-b py-2 pr-2 pl-4">
@@ -47,7 +51,9 @@ export function ChatScreen({
         <ChatMenu chat={chat} endReason={endReason} />
       </header>
       <Lines
-        lines={room.lines}
+        lines={lines}
+        readUpTo={room.readUpTo}
+        onReply={endReason ? undefined : setReplyTo}
         partnerTyping={room.partnerTypingAt !== null && !endReason}
         endReason={endReason}
         partner={partner}
@@ -70,9 +76,17 @@ export function ChatScreen({
           </Button>
         ) : (
           <Composer
-            onSend={(message) => chat.send(message)}
+            replying={replying}
+            onCancelReply={() => setReplyTo(null)}
+            onSend={(message) => {
+              chat.send(message, replying?.seq);
+              setReplyTo(null);
+            }}
             onTyping={() => chat.typing()}
-            onSticker={(sticker) => chat.sendSticker(sticker)}
+            onSticker={(sticker) => {
+              chat.sendSticker(sticker, replying?.seq);
+              setReplyTo(null);
+            }}
             onSkip={() => chat.skip()}
           />
         )}
@@ -88,10 +102,14 @@ function Lines({
   saving,
   partnerSaved,
   onReact,
+  onReply,
   partnerTyping,
-}: Pick<Room, "lines" | "partner" | "saving" | "partnerSaved"> & {
+  readUpTo,
+}: Pick<Room, "lines" | "partner" | "saving" | "partnerSaved" | "readUpTo"> & {
   endReason: ChatEndReason | null;
   partnerTyping: boolean;
+  /** Missing once the chat has ended. */
+  onReply: ((seq: number) => void) | undefined;
   /** Missing once the chat has ended. */
   onReact: ((lineId: string, reaction: Reaction) => void) | undefined;
 }) {
@@ -99,6 +117,12 @@ function Lines({
   const [picking, setPicking] = useState<string | null>(null);
   const now = useNow();
   const ends = groupEnds(lines);
+  const bySeq = new Map(lines.map((line) => [line.seq, line]));
+  const lastMine = lines.findLastIndex(({ from }) => from === "me");
+  const reply = (answer: (seq: number) => void, seq: number) => () => {
+    answer(seq);
+    setPicking(null);
+  };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new content
   useEffect(() => {
@@ -126,6 +150,17 @@ function Lines({
           key={line.id}
           line={line}
           now={ends[index] ? now : undefined}
+          quote={
+            line.replyTo === undefined ? undefined : bySeq.get(line.replyTo)
+          }
+          seen={
+            index === lastMine && line.seq !== undefined && line.seq <= readUpTo
+          }
+          onReply={
+            onReply && line.seq !== undefined
+              ? reply(onReply, line.seq)
+              : undefined
+          }
           picking={picking === line.id}
           onPick={
             onReact && line.seq !== undefined
@@ -147,6 +182,28 @@ function Lines({
       <div ref={bottom} />
     </div>
   );
+}
+
+/** Tells the other person what this tab has shown of their lines. */
+function useReadReceipts(
+  chat: Chat,
+  lines: readonly ChatLine[],
+  open: boolean,
+): void {
+  useEffect(() => {
+    if (!open) return;
+    const report = () => {
+      if (document.hidden) return;
+      const seqs = lines
+        .filter(({ from }) => from === "stranger")
+        .map(({ seq }) => seq ?? 0);
+      const last = Math.max(0, ...seqs);
+      if (last > 0) chat.markRead(last);
+    };
+    report();
+    document.addEventListener("visibilitychange", report);
+    return () => document.removeEventListener("visibilitychange", report);
+  }, [chat, lines, open]);
 }
 
 function Notice({ children }: { children: string }) {

@@ -84,11 +84,13 @@ export class Safety {
     note: string,
   ): Promise<void> {
     // Copied first, because the room can still change while the store works.
-    const lines = room.lines.map(({ from, text, at }) => ({
+    const lines = room.lines.map(({ seq, from, text, at, replyTo }) => ({
+      seq,
       from:
         from === reporter.id ? ("reporter" as const) : ("reported" as const),
       text,
       at,
+      ...(replyTo !== undefined && { replyTo }),
     }));
     await this.block(reporter.id, reported.id);
     await this.#store.addReport({

@@ -6,9 +6,18 @@ import {
   type WebSocketRoute,
 } from "@playwright/test";
 
-/** Each person needs their own storage, and so their own anonymous session. */
+let people = 0;
+
+/**
+ * Each person needs their own storage, and so their own anonymous session,
+ * and their own address for the limits on sessions.
+ */
 async function openAs(browser: Browser): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+  people += 1;
+  const context = await browser.newContext({
+    extraHTTPHeaders: { "x-test-client-ip": `198.51.100.${people % 250}` },
+  });
+  const page = await context.newPage();
   await page.goto("/");
   return page;
 }
@@ -308,6 +317,28 @@ test("shows typing, times, and new messages in a hidden tab's title", async ({
   await expect(b).toHaveTitle(/^\(1\) strangr/);
   await setHidden(false);
   await expect(b).toHaveTitle(/^strangr/);
+  await a.close();
+  await b.close();
+});
+
+test("a reply quotes the line it answers, and the last line shows seen", async ({
+  browser,
+}) => {
+  const [a, b] = await openPair(browser);
+  await a.getByLabel("Nhập tin nhắn").fill("Bạn thích phim gì?");
+  await a.getByLabel("Nhập tin nhắn").press("Enter");
+  await expect(a.getByRole("log")).toContainText("Đã xem");
+
+  await b.getByText("Bạn thích phim gì?").click();
+  await b.getByRole("button", { name: "Trả lời", exact: true }).click();
+  await expect(b.getByText("Đang trả lời:")).toBeAttached();
+  await b.getByLabel("Nhập tin nhắn").fill("Interstellar");
+  await b.getByLabel("Nhập tin nhắn").press("Enter");
+
+  const quote = a.getByRole("button", { name: /^Trả lời tin:/ });
+  await expect(quote).toHaveText(/Bạn thích phim gì\?/);
+  await expect(a.getByRole("log")).toContainText("Interstellar");
+  await expect(b.getByRole("log")).toContainText("Đã xem");
   await a.close();
   await b.close();
 });

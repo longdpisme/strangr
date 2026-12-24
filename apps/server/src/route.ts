@@ -29,10 +29,12 @@ export type Route =
       content:
         | { type: "message"; text: string }
         | { type: "sticker"; sticker: Sticker };
+      replyTo?: number;
     }
   | { kind: "react"; partner: Member; message: ServerMessage }
   | { kind: "saved"; room: Room; partner: Member }
   | { kind: "typing"; partner: Member }
+  | { kind: "read"; partner: Member; seq: number }
   /** Hints that can arrive just after the room closed need no answer. */
   | { kind: "ignore" };
 
@@ -56,8 +58,11 @@ export function route(
     case "leave":
       return { kind: "leave" };
     case "message": {
-      const { id, text } = message;
+      const { id, text, replyTo } = message;
       if (!room || !partner) return reject("invalid_state", id);
+      if (replyTo !== undefined && !hasLine(room, replyTo)) {
+        return reject("invalid_message", id);
+      }
       return {
         kind: "relay",
         room,
@@ -65,11 +70,15 @@ export function route(
         id,
         logged: text,
         content: { type: "message", text },
+        ...(replyTo !== undefined && { replyTo }),
       };
     }
     case "sticker": {
-      const { id, sticker } = message;
+      const { id, sticker, replyTo } = message;
       if (!room || !partner) return reject("invalid_state", id);
+      if (replyTo !== undefined && !hasLine(room, replyTo)) {
+        return reject("invalid_message", id);
+      }
       return {
         kind: "relay",
         room,
@@ -77,6 +86,7 @@ export function route(
         id,
         logged: `[sticker:${sticker}]`,
         content: { type: "sticker", sticker },
+        ...(replyTo !== undefined && { replyTo }),
       };
     }
     case "react": {
@@ -96,6 +106,11 @@ export function route(
         : reject("invalid_state");
     case "typing":
       return partner ? { kind: "typing", partner } : { kind: "ignore" };
+    case "read":
+      if (!room || !partner) return { kind: "ignore" };
+      return hasLine(room, message.seq)
+        ? { kind: "read", partner, seq: message.seq }
+        : reject("invalid_message");
     case "hello":
       return reject("invalid_state");
   }

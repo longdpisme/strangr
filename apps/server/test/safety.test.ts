@@ -100,7 +100,11 @@ test("a report stores the last 50 messages, and nothing else is stored", async (
   const [saved] = await store.listReports(10);
   expect(saved).toMatchObject({ roomId, reason: "spam", note: "Bán hàng" });
   expect(saved?.lines).toHaveLength(50);
-  expect(saved?.lines[0]).toMatchObject({ from: "reporter", text: "text 6" });
+  expect(saved?.lines[0]).toMatchObject({
+    seq: 6,
+    from: "reporter",
+    text: "text 6",
+  });
   expect(saved?.lines[49]).toMatchObject({ from: "reported", text: "text 55" });
   expect(await dump()).not.toContain("192.0.2.");
   db.close();

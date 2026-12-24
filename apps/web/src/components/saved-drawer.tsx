@@ -202,6 +202,11 @@ function ChatRow({
 function Reader({ chat, onBack }: { chat: SavedChat; onBack: () => void }) {
   const now = useNow();
   const ends = groupEnds(chat.lines);
+  const bySeq = new Map(chat.lines.map((line, index) => [line.seq, index]));
+  const asLine = (index: number) => {
+    const line = chat.lines[index];
+    return line && { ...line, id: String(index), status: "sent" as const };
+  };
   return (
     <>
       <div className="flex items-center gap-2 border-b px-2 py-2">
@@ -228,6 +233,11 @@ function Reader({ chat, onBack }: { chat: SavedChat; onBack: () => void }) {
             // biome-ignore lint/suspicious/noArrayIndexKey: see above
             key={index}
             line={{ ...line, id: String(index), status: "sent" }}
+            quote={
+              line.replyTo === undefined
+                ? undefined
+                : asLine(bySeq.get(line.replyTo) ?? -1)
+            }
             picking={false}
             onPick={undefined}
             onReact={() => {}}

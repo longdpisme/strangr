@@ -72,3 +72,15 @@ test("typing goes to the partner and is ignored outside a room", () => {
   });
   expect(route("a", idle, { type: "typing" })).toEqual({ kind: "ignore" });
 });
+
+test("a reply must name a line that was sent", () => {
+  const state = chatting();
+  const reply = { type: "message", id: "m", text: "hi", replyTo: 1 } as const;
+  expect(route("a", state, reply)).toEqual({
+    kind: "reject",
+    code: "invalid_message",
+    id: "m",
+  });
+  addLine(state.room, { from: "b", text: "q", at: "" });
+  expect(route("a", state, reply)).toMatchObject({ kind: "relay", replyTo: 1 });
+});
