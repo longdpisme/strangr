@@ -102,8 +102,8 @@ export const MAX_NICKNAME_LENGTH = 20;
 export const MAX_SLOGAN_LENGTH = 60;
 export const MIN_AGE = 18;
 export const MAX_AGE = 99;
-const MAX_LANGUAGES = 3;
-const MAX_TOPICS = 5;
+export const MAX_LANGUAGES = 3;
+export const MAX_TOPICS = 5;
 
 /** What a person tells about themselves. Kept on their device. */
 export interface Profile {
@@ -292,7 +292,8 @@ function length(text: string): number {
   return [...text].length;
 }
 
-function isAge(value: unknown): value is number {
+/** A whole number of years that the profile accepts. */
+export function isAge(value: unknown): value is number {
   return isInteger(value) && value >= MIN_AGE && value <= MAX_AGE;
 }
 

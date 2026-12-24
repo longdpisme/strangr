@@ -1,10 +1,13 @@
 import {
   AVATARS,
+  isAge,
   LANGUAGES,
   type Language,
   MAX_AGE,
+  MAX_LANGUAGES,
   MAX_NICKNAME_LENGTH,
   MAX_SLOGAN_LENGTH,
+  MAX_TOPICS,
   MIN_AGE,
   TOPICS,
   type Topic,
@@ -16,8 +19,6 @@ import { Input } from "@/components/ui/input.tsx";
 import { cn } from "@/lib/utils.ts";
 import { AVATAR_EMOJI, type Search } from "../profile.ts";
 import { text } from "../vi.ts";
-
-const MAX_TOPICS = 5;
 
 export function ProfileScreen({
   initial,
@@ -148,7 +149,11 @@ export function ProfileScreen({
           selected={profile.languages}
           label={(language: Language) => text.languages[language]}
           onToggle={(language) => {
-            const languages = toggle(profile.languages, language, 3);
+            const languages = toggle(
+              profile.languages,
+              language,
+              MAX_LANGUAGES,
+            );
             // Someone always speaks at least one language.
             if (languages.length > 0) setProfile({ ...profile, languages });
           }}
@@ -273,8 +278,4 @@ function Chips<T extends string>({
       ))}
     </div>
   );
-}
-
-function isAge(value: number): boolean {
-  return Number.isInteger(value) && value >= MIN_AGE && value <= MAX_AGE;
 }

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { runAdmin } from "../src/admin.ts";
@@ -274,4 +277,23 @@ test("limits sessions and connections for each address", async () => {
   clients[0]?.socket.close();
   await clients[0]?.closed;
   await vi.waitFor(open);
+});
+
+test("adds the profiles column to a database made before it", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "strangr-"));
+  const url = `file:${join(directory, "old.sqlite")}`;
+  const db = createClient({ url });
+  await db.execute(`CREATE TABLE reports (id INTEGER PRIMARY KEY, room_id TEXT NOT NULL,
+    reporter_id TEXT NOT NULL, reporter_ip TEXT NOT NULL, reported_id TEXT NOT NULL,
+    reported_ip TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL, lines TEXT NOT NULL,
+    created_at INTEGER NOT NULL, UNIQUE (room_id, reporter_id))`);
+  await db.execute(
+    `INSERT INTO reports VALUES (1, 'r', 'a', 'ia', 'b', 'ib', 'spam', '', '[]', 0)`,
+  );
+  const store = new LibsqlSafetyStore(url);
+  await store.init();
+  expect((await store.getReport(1))?.profiles).toEqual({});
+  store.close();
+  db.close();
+  rmSync(directory, { recursive: true });
 });
