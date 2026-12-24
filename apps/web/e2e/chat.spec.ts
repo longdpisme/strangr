@@ -204,3 +204,82 @@ test("stickers and reactions reach the other person", async ({ browser }) => {
   await a.close();
   await b.close();
 });
+
+test("auto-saved chats can be read again and deleted", async ({ browser }) => {
+  const a = await openAs(browser);
+  await a.getByRole("button", { name: "Cuộc chat đã lưu" }).click();
+  await expect(a.getByText("Chưa có cuộc chat nào được lưu.")).toBeVisible();
+  await a.getByRole("switch", { name: /Tự động lưu cuộc chat/ }).click();
+  await a.keyboard.press("Escape");
+
+  const b = await openAs(browser);
+  await search(a);
+  await expect(a.getByRole("status")).toHaveText("Đang tìm người lạ...");
+  await search(b);
+  await expect(a.getByRole("log")).toContainText(
+    "Cuộc chat này đang được lưu trên máy bạn.",
+  );
+  await expect(b.getByRole("log")).toContainText(
+    "Người lạ đang lưu cuộc chat này.",
+  );
+  await b.getByLabel("Nhập tin nhắn").fill("Nhớ mình nhé");
+  await b.getByLabel("Nhập tin nhắn").press("Enter");
+  await expect(a.getByRole("log")).toContainText("Nhớ mình nhé");
+  await b.close();
+
+  await a.reload();
+  await a.getByRole("button", { name: "Cuộc chat đã lưu" }).click();
+  await a.getByRole("button", { name: /Nhớ mình nhé/ }).click();
+  await expect(a.getByRole("log")).toContainText("Nhớ mình nhé");
+  await a.getByRole("button", { name: "Quay lại" }).click();
+
+  await a.getByRole("button", { name: "Chọn", exact: true }).click();
+  await a.getByRole("button", { name: "Chọn tất cả" }).click();
+  await a.getByRole("button", { name: "Xóa (1)" }).click();
+  await a.getByRole("button", { name: "Chắc chưa?" }).click();
+  await expect(a.getByText("Chưa có cuộc chat nào được lưu.")).toBeVisible();
+  await a.close();
+});
+
+test("saved chats expire after 30 days and stop at 200", async ({ page }) => {
+  await page.goto("/");
+  const day = 24 * 60 * 60 * 1000;
+  await page.evaluate(async (day) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("strangr", 1);
+      request.onupgradeneeded = () =>
+        request.result.createObjectStore("chats", { keyPath: "id" });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const store = db.transaction("chats", "readwrite").objectStore("chats");
+    const line = { from: "stranger", text: "", reactions: {}, at: 0 };
+    store.put({
+      id: "old",
+      partner: null,
+      startedAt: 0,
+      endedAt: Date.now() - 31 * day,
+      lines: [{ ...line, text: "cũ" }],
+    });
+    for (let i = 0; i < 201; i++) {
+      store.put({
+        id: `c${i}`,
+        partner: null,
+        startedAt: 0,
+        endedAt: Date.now() - i * 1000,
+        lines: [{ ...line, text: `chat ${i}` }],
+      });
+    }
+    await new Promise((resolve) => {
+      store.transaction.oncomplete = resolve;
+    });
+    db.close();
+  }, day);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Cuộc chat đã lưu" }).click();
+  await expect(page.getByRole("button", { name: /chat 0$/ })).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveCount(200);
+  await expect(page.getByRole("button", { name: /chat 200$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /cũ/ })).toHaveCount(0);
+});

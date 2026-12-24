@@ -136,6 +136,7 @@ export type ClientMessage =
   | { type: "message"; id: string; text: string }
   | { type: "sticker"; id: string; sticker: Sticker }
   | { type: "react"; seq: number; reaction: Reaction | null }
+  | { type: "saved" }
   | { type: "skip" }
   | { type: "leave" };
 
@@ -163,6 +164,7 @@ export type ServerMessage =
   | { type: "message"; seq: number; text: string; at: string }
   | { type: "sticker"; seq: number; sticker: Sticker; at: string }
   | { type: "reaction"; seq: number; reaction: Reaction | null }
+  | { type: "partner_saved"; roomId: string }
   | { type: "ended"; roomId: string; reason: EndReason }
   | { type: "error"; code: ErrorCode; id?: string };
 
@@ -201,6 +203,7 @@ export function parseClientMessage(raw: string): ParseResult {
     }
     case "skip":
     case "leave":
+    case "saved":
       return { ok: true, message: { type } };
     case "hello":
       return typeof token === "string"

@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { TestClient } from "./client.ts";
-import { TestServer } from "./server.ts";
+import { match, TestServer } from "./server.ts";
 
 let server: TestServer;
 
@@ -246,4 +246,17 @@ test("refuses unknown stickers, reactions and messages", async () => {
   await a.next();
   a.send({ type: "react", seq: 1, reaction: "smile" });
   expect(await a.next()).toEqual({ type: "error", code: "invalid_message" });
+});
+
+test("the partner hears once that the chat is being saved", async () => {
+  const a = await server.connect();
+  a.send({ type: "saved" });
+  expect(await a.next()).toEqual({ type: "error", code: "invalid_state" });
+
+  const b = await server.connect();
+  const roomId = await match(a, b);
+  a.send({ type: "saved" });
+  a.send({ type: "saved" });
+  expect(await b.next()).toEqual({ type: "partner_saved", roomId });
+  await expectSilence(b);
 });

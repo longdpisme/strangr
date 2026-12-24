@@ -2,6 +2,7 @@ import type { ClientMessage } from "@strangr/server/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Chat } from "../src/chat.ts";
 import type { ConnectionEvents } from "../src/connection.ts";
+import type { SavedChat } from "../src/saved-chats.ts";
 
 let connections: { events: ConnectionEvents; sent: ClientMessage[] }[];
 let chat: Chat;
@@ -256,4 +257,43 @@ test("stickers and reactions follow the server's numbers", () => {
   expect(reactions()).toEqual([{ stranger: "love" }, {}]);
   server().events.message({ type: "reaction", seq: 1, reaction: null });
   expect(reactions()).toEqual([{}, {}]);
+});
+
+test("with auto-save on, says so and keeps a copy of the sent lines", () => {
+  const saved: SavedChat[] = [];
+  let on = false;
+  chat = new Chat(
+    (events) => {
+      const sent: ClientMessage[] = [];
+      connections.push({ events, sent });
+      return { send: (message) => sent.push(message), close: () => {} };
+    },
+    safety,
+    { enabled: () => on, save: (copy) => saved.push(copy) },
+  );
+  startChatting("r1");
+  chat.send("not kept");
+  server().events.message({ type: "sent", id: "1", seq: 1 });
+  expect(saved).toHaveLength(0);
+  expect(chat.getState().saving).toBe(false);
+
+  on = true;
+  chat.skip();
+  server().events.message({ type: "matched", roomId: "r2" });
+  expect(server().sent.at(-1)).toEqual({ type: "saved" });
+  expect(chat.getState().saving).toBe(true);
+
+  chat.send("kept");
+  expect(saved).toHaveLength(0);
+  server().events.message({ type: "sent", id: "2", seq: 1 });
+  server().events.message({ type: "sticker", seq: 2, sticker: "wave", at: "" });
+  server().events.message({ type: "partner_saved", roomId: "r2" });
+  expect(chat.getState().partnerSaved).toBe(true);
+  expect(saved.at(-1)).toMatchObject({
+    id: "r2",
+    lines: [
+      { from: "me", text: "kept" },
+      { from: "stranger", sticker: "wave" },
+    ],
+  });
 });
